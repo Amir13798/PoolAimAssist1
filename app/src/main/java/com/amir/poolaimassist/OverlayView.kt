@@ -19,6 +19,9 @@ class OverlayView(c:Context):View(c) {
  @Volatile var showCombo=true
  @Volatile var showBalls=true
  @Volatile var showExtendedAim=true
+ @Volatile var showCollisionMarker=true
+ @Volatile var showObjectDestination=true
+ @Volatile var showCueRailMarker=true
  private val p=Paint(Paint.ANTI_ALIAS_FLAG)
  private fun marker(c:Canvas,v:Vec,color:Int,label:String,r:Float=12f) {
   p.style=Paint.Style.STROKE;p.color=color;p.strokeWidth=(lineThickness*0.75f).coerceAtLeast(2f)
@@ -46,7 +49,7 @@ class OverlayView(c:Context):View(c) {
     p.strokeWidth=(lineThickness*0.55f).coerceAtLeast(2f)
     c.drawLine(best.ghost.x,best.ghost.y,e.x,e.y,p)
    }
-   marker(c,best.ghost,Color.YELLOW,"برخورد",13f)
+   if(showCollisionMarker) marker(c,best.ghost,Color.YELLOW,"نقطه برخورد",13f)
   }
   if(showObjectPath) {
    p.style=Paint.Style.STROKE;p.color=Color.GREEN;p.strokeWidth=lineThickness
@@ -57,7 +60,7 @@ class OverlayView(c:Context):View(c) {
      c.drawLine(best.objectStart.x,best.objectStart.y,combo.x,combo.y,p)
      c.drawLine(comboTarget.x,comboTarget.y,best.pocket.x,best.pocket.y,p)
      marker(c,combo,Color.CYAN,"برخورد ترکیبی",11f)
-     marker(c,best.pocket,Color.GREEN,"هدف جیب",14f)
+     if(showObjectDestination) marker(c,best.pocket,Color.GREEN,"مقصد توپ هدف",14f)
     }
     best.bank -> if(showBank) {
      val hit=best.bankPoint
@@ -65,12 +68,12 @@ class OverlayView(c:Context):View(c) {
       c.drawLine(best.objectStart.x,best.objectStart.y,hit.x,hit.y,p)
       c.drawLine(hit.x,hit.y,best.pocket.x,best.pocket.y,p)
       marker(c,hit,Color.CYAN,"برخورد به باند",11f)
-      marker(c,best.pocket,Color.GREEN,"هدف جیب",14f)
+      if(showObjectDestination) marker(c,best.pocket,Color.GREEN,"مقصد توپ هدف",14f)
      }
     }
     else -> {
      c.drawLine(best.objectStart.x,best.objectStart.y,best.pocket.x,best.pocket.y,p)
-     marker(c,best.pocket,Color.GREEN,"هدف جیب",14f)
+     if(showObjectDestination) marker(c,best.pocket,Color.GREEN,"مقصد توپ هدف",14f)
     }
    }
   }
@@ -78,7 +81,7 @@ class OverlayView(c:Context):View(c) {
    p.style=Paint.Style.STROKE;p.color=Color.MAGENTA;p.strokeWidth=lineThickness*0.85f
    c.drawLine(best.ghost.x,best.ghost.y,best.cueAfter.x,best.cueAfter.y,p)
    c.drawLine(best.cueAfter.x,best.cueAfter.y,best.cueEnd.x,best.cueEnd.y,p)
-   marker(c,best.cueEnd,Color.MAGENTA,"نقطه باند سفید",14f)
+   if(showCueRailMarker) marker(c,best.cueEnd,Color.MAGENTA,"برخورد سفید با باند",14f)
   }
   p.style=Paint.Style.FILL;p.color=Color.WHITE;p.textSize=25f
   val kind=when { best.comboPoint!=null -> "ترکیبی"; best.bank -> "بانکی"; else -> "مستقیم" }
