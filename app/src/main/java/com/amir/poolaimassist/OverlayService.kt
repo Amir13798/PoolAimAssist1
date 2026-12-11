@@ -127,6 +127,49 @@ class OverlayService : Service() {
         tool("ادامه خط نشانه تا جلوتر", true) { guide?.showExtendedAim = it }
         tool("نمایش توپ‌ها و جیب‌ها", true) { guide?.showBalls = it }
         tool("راهنمای ضربه بانکی", true) { guide?.showBank = it }
+        val routeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        routeRow.addView(Button(this).apply {
+            text = "مسیر قبلی"
+            isAllCaps = false
+            setOnClickListener {
+                val g = guide ?: return@setOnClickListener
+                if (g.plans.isNotEmpty()) {
+                    g.selectedPlanIndex = (g.selectedPlanIndex - 1).coerceAtLeast(0)
+                    guidanceText?.text = "مسیر انتخابی: ${g.selectedPlanIndex + 1} از ${g.plans.size}"
+                    g.invalidate()
+                }
+            }
+        }, LinearLayout.LayoutParams(0, 42, 1f))
+        routeRow.addView(Button(this).apply {
+            text = "مسیر بعدی"
+            isAllCaps = false
+            setOnClickListener {
+                val g = guide ?: return@setOnClickListener
+                if (g.plans.isNotEmpty()) {
+                    g.selectedPlanIndex = (g.selectedPlanIndex + 1).coerceAtMost(g.plans.lastIndex)
+                    guidanceText?.text = "مسیر انتخابی: ${g.selectedPlanIndex + 1} از ${g.plans.size}"
+                    g.invalidate()
+                }
+            }
+        }, LinearLayout.LayoutParams(0, 42, 1f))
+        panelBody!!.addView(routeRow)
+        panelBody!!.addView(Button(this).apply {
+            text = "ضخامت خطوط: تغییر"
+            isAllCaps = false
+            setOnClickListener {
+                val g = guide ?: return@setOnClickListener
+                g.lineThickness = when {
+                    g.lineThickness < 4f -> 5f
+                    g.lineThickness < 6f -> 7f
+                    else -> 3f
+                }
+                g.invalidate()
+                text = "ضخامت خطوط: ${g.lineThickness.toInt()}"
+            }
+        }, LinearLayout.LayoutParams(-1, 40).apply { bottomMargin = 3 })
         guidanceText = TextView(this).apply {
             text = "در انتظار تشخیص میز و توپ‌ها..."
             setTextColor(Color.WHITE)
@@ -135,7 +178,7 @@ class OverlayService : Service() {
         }
         panelBody!!.addView(guidanceText)
         panelBody!!.addView(TextView(this).apply {
-            text = "قرمز: مسیر احتمالا بسته است. قدرت و چرخش توپ خودکار خوانده نمی‌شود؛ مسیرها تخمینی‌اند."
+            text = "سه خط: سفید تا برخورد، توپ هدف تا پاکت، و مسیر تقریبی سفید پس از برخورد. قدرت و چرخش خودکار خوانده نمی‌شود؛ مقصد سفید تخمینی است."
             setTextColor(Color.LTGRAY)
             textSize = 10f
             setPadding(4, 6, 4, 5)
@@ -217,6 +260,7 @@ class OverlayService : Service() {
                     guide?.balls = found
                     guide?.pockets = pockets
                     guide?.plans = plans
+                    guide?.selectedPlanIndex = guide?.selectedPlanIndex?.coerceIn(0, (plans.size - 1).coerceAtLeast(0)) ?: 0
                     guide?.invalidate()
                 }
             } else {
