@@ -78,7 +78,7 @@ object TrajectoryEngine {
    val ghost=target.p-dir*contactDistance
    val aim=(ghost-cue.p).unit(); if(aim.len()<0.9f)continue
    val cut=angle(aim,dir); if(cut>88f)continue
-   val blocked=blocked(cue.p,target.p-dir*diameter,balls,cue,target,cue.r) ||
+   val blocked=blocked(cue.p,ghost,balls,cue,target,cue.r) ||
     blocked(target.p,hit,balls,cue,target,cue.r) ||
     blocked(hit,pocket,balls,cue,target,cue.r)
    val residual=(aim-dir*(2f*dot(aim,dir))).unit()
