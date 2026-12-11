@@ -23,7 +23,8 @@ class OverlayService : Service() {
     private var guide: OverlayView? = null
     private var wm: WindowManager? = null
     private var panel: LinearLayout? = null
-    private var panelBody: LinearLayout? = null\n    private var guidanceText: TextView? = null
+    private var panelBody: LinearLayout? = null
+    private var guidanceText: TextView? = null\n    private var guidanceText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onBind(i: Intent?) = null
@@ -71,7 +72,6 @@ class OverlayService : Service() {
 
     private fun createPanel(type: Int) {
         val dark = Color.rgb(24, 28, 38)
-        val accent = Color.rgb(35, 155, 210)
         panelBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(10, 4, 10, 8)
@@ -123,11 +123,19 @@ class OverlayService : Service() {
         })
         tool("ایم اسیست / خط نشانه", true) { guide?.showAim = it }
         tool("مسیر توپ هدف", true) { guide?.showObjectPath = it }
-        tool("مسیر توپ سفید بعد از ضربه", true) { guide?.showCueAfter = it }\n        tool("ادامه خط نشانه تا جلوتر", true) { guide?.showExtendedAim = it }
+        tool("مسیر توپ سفید بعد از ضربه", true) { guide?.showCueAfter = it }
+        tool("ادامه خط نشانه تا جلوتر", true) { guide?.showExtendedAim = it }
         tool("نمایش توپ‌ها و جیب‌ها", true) { guide?.showBalls = it }
         tool("راهنمای ضربه بانکی", true) { guide?.showBank = it }
+        guidanceText = TextView(this).apply {
+            text = "در انتظار تشخیص میز و توپ‌ها..."
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            setPadding(5, 7, 5, 7)
+        }
+        panelBody!!.addView(guidanceText)
         panelBody!!.addView(TextView(this).apply {
-            text = "خط قرمز یعنی مسیر احتمالا مسدود است. خطوط فقط تخمینی‌اند."
+            text = "قرمز: مسیر احتمالا بسته است. قدرت و چرخش توپ خودکار خوانده نمی‌شود؛ مسیرها تخمینی‌اند."
             setTextColor(Color.LTGRAY)
             textSize = 10f
             setPadding(4, 6, 4, 5)
@@ -196,7 +204,10 @@ class OverlayService : Service() {
                     Vec(b.right, b.bottom), Vec((b.left + b.right) / 2, b.bottom), Vec(b.left, b.bottom)
                 )
                 val plans = TrajectoryEngine.calculate(cue, found, pockets, b)
+                val best = plans.firstOrNull()
+                val status = if (best == null) "مسیر مناسبی پیدا نشد" else if (best.blocked) "مسیر پیشنهادی مسدود است • توپ‌ها: ${found.size}" else "مسیر آماده • توپ‌ها: ${found.size} • گزینه‌ها: ${plans.size}"
                 guide?.post {
+                    guidanceText?.text = status
                     guide?.balls = found
                     guide?.pockets = pockets
                     guide?.plans = plans
