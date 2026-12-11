@@ -153,9 +153,9 @@ class OverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(dark)
             addView(header)
-            addView(ScrollView(this).apply {
+            addView(ScrollView(this@OverlayService).apply {
                 isFillViewport = true
-                addView(panelBody, ScrollView.LayoutParams(-1, -2))
+                addView(panelBody)
             }, LinearLayout.LayoutParams(-1, dp(410)))
         }
         fun tool(label: String, initial: Boolean, change: (Boolean) -> Unit) {
