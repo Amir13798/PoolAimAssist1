@@ -680,22 +680,40 @@ class OverlayService : Service() {
             // Score whiteness over the whole visible ball, not one small patch.
             // Striped balls have a mixed white/colored ring; the cue ball is
             // consistently bright with low saturation around its circumference.
+            // Cue-ball classification uses both the inner surface and the outer
+            // ring. A striped object ball can have a bright white ring, but its
+            // center usually remains colored; requiring both regions reduces
+            // those false positives compared with a ring-only test.
             val scored = candidates.map { (ball, _) ->
-                var white = 0
-                var sampled = 0
+                var ringWhite = 0
+                var ringSamples = 0
+                var coreWhite = 0
+                var coreSamples = 0
+                val hsvPixel = FloatArray(3)
                 for (i in 0 until 24) {
                     val a = 2.0 * Math.PI * i / 24.0
-                    val sx = (ball.p.x + cos(a).toFloat() * ball.r * 0.56f).roundToInt()
-                    val sy = (ball.p.y + sin(a).toFloat() * ball.r * 0.56f).roundToInt()
+                    val sx = (ball.p.x + cos(a).toFloat() * ball.r * 0.58f).roundToInt()
+                    val sy = (ball.p.y + sin(a).toFloat() * ball.r * 0.58f).roundToInt()
                     if (sx !in 0 until bitmap.width || sy !in 0 until bitmap.height) continue
-                    val hsvPixel = FloatArray(3)
                     val color = bitmap.getPixel(sx, sy)
                     Color.RGBToHSV(Color.red(color), Color.green(color), Color.blue(color), hsvPixel)
-                    if (hsvPixel[1] < 0.30f && hsvPixel[2] > 0.67f) white++
-                    sampled++
+                    if (hsvPixel[1] < 0.38f && hsvPixel[2] > 0.62f) ringWhite++
+                    ringSamples++
                 }
-                val ratio = if (sampled == 0) 0f else white.toFloat() / sampled
-                ball to ratio
+                for (i in 0 until 12) {
+                    val a = 2.0 * Math.PI * i / 12.0
+                    val sx = (ball.p.x + cos(a).toFloat() * ball.r * 0.27f).roundToInt()
+                    val sy = (ball.p.y + sin(a).toFloat() * ball.r * 0.27f).roundToInt()
+                    if (sx !in 0 until bitmap.width || sy !in 0 until bitmap.height) continue
+                    val color = bitmap.getPixel(sx, sy)
+                    Color.RGBToHSV(Color.red(color), Color.green(color), Color.blue(color), hsvPixel)
+                    if (hsvPixel[1] < 0.43f && hsvPixel[2] > 0.60f) coreWhite++
+                    coreSamples++
+                }
+                val ringRatio = if (ringSamples == 0) 0f else ringWhite.toFloat() / ringSamples
+                val coreRatio = if (coreSamples == 0) 0f else coreWhite.toFloat() / coreSamples
+                val cueScore = ringRatio * 0.62f + coreRatio * 0.38f
+                ball to (cueScore + if (coreRatio < 0.45f) -0.18f else 0f)
             }
 
             // Merge duplicate Hough/contour candidates by center distance.
@@ -712,7 +730,7 @@ class OverlayService : Service() {
             }
             val limited = unique.sortedByDescending { it.second }.take(16)
             val cueIndex = limited.indices
-                .filter { limited[it].second >= 0.70f }
+                .filter { limited[it].second >= 0.66f }
                 .maxByOrNull { limited[it].second }
             return limited.mapIndexed { index, candidate ->
                 if (index == cueIndex) candidate.first.copy(cue = true) else candidate.first
