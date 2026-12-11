@@ -68,7 +68,7 @@ class OverlayView(c:Context):View(c) {
    p.style=Paint.Style.STROKE;p.color=Color.MAGENTA;p.strokeWidth=lineThickness*0.85f
    c.drawLine(best.ghost.x,best.ghost.y,best.cueAfter.x,best.cueAfter.y,p)
    c.drawLine(best.cueAfter.x,best.cueAfter.y,best.cueEnd.x,best.cueEnd.y,p)
-   marker(c,best.cueEnd,Color.MAGENTA,"پایان تقریبی سفید",14f)
+   marker(c,best.cueEnd,Color.MAGENTA,"نقطه باند سفید",14f)
   }
   p.style=Paint.Style.FILL;p.color=Color.WHITE;p.textSize=25f
   val kind=when { best.comboPoint!=null -> "ترکیبی"; best.bank -> "بانکی"; else -> "مستقیم" }
