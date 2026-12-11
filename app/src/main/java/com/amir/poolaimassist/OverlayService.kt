@@ -29,6 +29,7 @@ class OverlayService : Service() {
     private var guidanceText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private var gameVisible = false
+    private var lastForegroundPackage: String? = null
 
     override fun onBind(i: Intent?) = null
 
@@ -78,7 +79,7 @@ class OverlayService : Service() {
         val end = System.currentTimeMillis()
         val events = usage.queryEvents(end - 10_000L, end)
         val event = UsageEvents.Event()
-        var foregroundPackage: String? = null
+        var sawEvent = false
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
@@ -88,7 +89,7 @@ class OverlayService : Service() {
                 foregroundPackage = null
             }
         }
-        return foregroundPackage == "com.miniclip.eightballpool"
+        // Keep the last known app when no new lifecycle event occurred in this poll.\n        return lastForegroundPackage == "com.miniclip.eightballpool"
     }
 
     private fun createPanel(type: Int) {
