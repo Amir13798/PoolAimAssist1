@@ -29,6 +29,10 @@ class OverlayService : Service() {
     private var wm: WindowManager? = null
     private var panel: LinearLayout? = null
     private var panelBody: LinearLayout? = null
+    private var panelScroll: ScrollView? = null
+    private var panelParams: WindowManager.LayoutParams? = null
+    private var panelCollapsed = false
+    private var panelLarge = false
     private var guidanceText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private var workerThread: HandlerThread? = null
@@ -134,29 +138,59 @@ class OverlayService : Service() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(10, 6, 6, 6)
+            setPadding(8, 5, 5, 5)
             setBackgroundColor(Color.rgb(13, 105, 150))
         }
-        header.addView(TextView(this).apply {
-            text = "POOL AIM  •  پنل ابزار"
+        val headerTitle = TextView(this).apply {
+            text = "POOL AIM"
             setTextColor(Color.WHITE)
-            textSize = 13f
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(Button(this).apply {
-            text = "−"
-            setOnClickListener {
-                val body = panelBody
-                body?.visibility = if (body?.visibility == View.GONE) View.VISIBLE else View.GONE
+            textSize = 12f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        header.addView(headerTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        fun headerButton(caption: String, action: () -> Unit): Button {
+            return Button(this).apply {
+                text = caption
+                textSize = 12f
+                minWidth = dp(38)
+                minimumWidth = dp(38)
+                setPadding(0, 0, 0, 0)
+                isAllCaps = false
+                setOnClickListener { action() }
             }
-        })
+        }
+        lateinit var collapseButton: Button
+        collapseButton = headerButton("−") {
+            panelCollapsed = !panelCollapsed
+            panelBody?.visibility = if (panelCollapsed) View.GONE else View.VISIBLE
+            panelScroll?.visibility = if (panelCollapsed) View.GONE else View.VISIBLE
+            headerTitle.text = if (panelCollapsed) "🎱 راهنما" else "POOL AIM"
+            collapseButton.text = if (panelCollapsed) "باز" else "−"
+            panelParams?.let { lp ->
+                lp.width = if (panelCollapsed) dp(112) else if (panelLarge) dp(290) else dp(240)
+                wm?.updateViewLayout(panel, lp)
+            }
+        }
+        val sizeButton = headerButton("↕") {
+            panelLarge = !panelLarge
+            panelParams?.let { lp ->
+                lp.width = if (panelCollapsed) dp(112) else if (panelLarge) dp(290) else dp(240)
+                wm?.updateViewLayout(panel, lp)
+            }
+        }
+        val closeButton = headerButton("×") { stopSelf() }
+        header.addView(collapseButton)
+        header.addView(sizeButton)
+        header.addView(closeButton)
+        panelScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(panelBody)
+        }
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(dark)
             addView(header)
-            addView(ScrollView(this@OverlayService).apply {
-                isFillViewport = true
-                addView(panelBody)
-            }, LinearLayout.LayoutParams(-1, dp(410)))
+            addView(panelScroll, LinearLayout.LayoutParams(-1, dp(410)))
         }
         fun tool(label: String, initial: Boolean, change: (Boolean) -> Unit) {
             var enabled = initial
@@ -179,6 +213,7 @@ class OverlayService : Service() {
             textSize = 12f
             setPadding(4, 5, 4, 4)
         })
+        tool("روشن / خاموش کردن همه خطوط", true) { guide?.showAllPaths = it }
         tool("ایم اسیست / خط نشانه", true) { guide?.showAim = it }
         tool("مسیر توپ هدف", true) { guide?.showObjectPath = it }
         tool("مسیر توپ سفید بعد از ضربه", true) { guide?.showCueAfter = it }
@@ -252,13 +287,14 @@ class OverlayService : Service() {
             setOnClickListener { stopSelf() }
         })
         val params = WindowManager.LayoutParams(
-            dp(230), -2, type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            dp(240), -2, type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = dp(8)
             y = dp(70)
         }
+        panelParams = params
         wm!!.addView(panel, params)
         header.setOnTouchListener(object : View.OnTouchListener {
             var sx = 0f; var sy = 0f; var ox = 0; var oy = 0
@@ -558,6 +594,7 @@ class OverlayService : Service() {
         workerHandler = null
         runCatching { guide?.let { wm?.removeView(it) } }
         runCatching { panel?.let { wm?.removeView(it) } }
+        panelParams = null
         runCatching { vd?.release() }
         runCatching { reader?.close() }
         runCatching { projection?.stop() }
