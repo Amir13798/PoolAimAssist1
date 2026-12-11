@@ -230,19 +230,19 @@ class OverlayService : Service() {
             padded.copyPixelsFromBuffer(buf)
             val frame = Bitmap.createBitmap(padded, 0, 0, img.width, img.height)
             padded.recycle()
-            val found = detect(frame)
+            // Restrict detection to the expected playing-table area. This avoids
+            // treating score labels, buttons and decorative UI as extra balls.
+            val tableWidth = img.width * 0.92f
+            val tableHeight = tableWidth * 0.50f
+            val centerY = img.height * 0.52f
+            val left = (img.width - tableWidth) / 2f
+            val top = (centerY - tableHeight / 2f).coerceAtLeast(0f)
+            val b = RectF(left, top, left + tableWidth,
+                (top + tableHeight).coerceAtMost(img.height.toFloat()))
+            val found = detect(frame, b)
             frame.recycle()
             val cue = found.firstOrNull { it.cue }
             if (cue != null) {
-                // Use the playable table region, not the min/max extents of detected balls.
-                // Ball extents shrink around the current layout and produce incorrect pocket positions.
-                val tableWidth = img.width * 0.92f
-                val tableHeight = tableWidth * 0.50f
-                val centerY = img.height * 0.52f
-                val left = (img.width - tableWidth) / 2f
-                val top = (centerY - tableHeight / 2f).coerceAtLeast(0f)
-                val b = RectF(left, top, left + tableWidth,
-                    (top + tableHeight).coerceAtMost(img.height.toFloat()))
                 val inset = cue.r * 0.7f
                 val pockets = listOf(
                     Vec(b.left + inset, b.top + inset),
@@ -277,54 +277,122 @@ class OverlayService : Service() {
         }
     }
 
-    private fun detect(b: Bitmap): List<Ball> {
+    private fun detect(bitmap: Bitmap, region: RectF): List<Ball> {
+        // Sample only the table ROI. A compact grid keeps CPU and allocations low
+        // while preserving enough resolution for normal pool-ball sizes.
         val step = 5
-        val cols = b.width / step
-        val rows = b.height / step
+        val x0 = region.left.toInt().coerceIn(0, bitmap.width - 1)
+        val y0 = region.top.toInt().coerceIn(0, bitmap.height - 1)
+        val x1 = region.right.toInt().coerceIn(x0 + 1, bitmap.width)
+        val y1 = region.bottom.toInt().coerceIn(y0 + 1, bitmap.height)
+        val cols = (x1 - x0) / step
+        val rows = (y1 - y0) / step
         if (cols < 2 || rows < 2) return emptyList()
-        val colors = IntArray(cols * rows)
-        val hist = HashMap<Int, Int>()
-        for (y in 0 until rows) for (x in 0 until cols) {
-            val c = b.getPixel(x * step, y * step)
-            colors[y * cols + x] = c
-            val k = ((c shr 19 and 31) shl 10) or ((c shr 11 and 31) shl 5) or (c shr 3 and 31)
-            hist[k] = (hist[k] ?: 0) + 1
-        }
-        val key = hist.maxByOrNull { it.value }?.key ?: 0
-        val tr = (key shr 10 and 31) * 8
-        val tg = (key shr 5 and 31) * 8
-        val tb = (key and 31) * 8
-        val seen = BooleanArray(colors.size)
-        val balls = mutableListOf<Ball>()
-        for (i in colors.indices) {
-            if (seen[i]) continue
-            val c = colors[i]
-            val r = c shr 16 and 255; val g = c shr 8 and 255; val bl = c and 255
-            if (sqrt(((r-tr)*(r-tr)+(g-tg)*(g-tg)+(bl-tb)*(bl-tb)).toDouble()) < 65) {
-                seen[i] = true; continue
+
+        val pixels = IntArray(cols * rows)
+        val histogram = HashMap<Int, Int>(256)
+        var index = 0
+        for (gy in 0 until rows) {
+            val py = y0 + gy * step
+            for (gx in 0 until cols) {
+                val color = bitmap.getPixel(x0 + gx * step, py)
+                pixels[index++] = color
+                val key = ((color shr 19 and 31) shl 10) or
+                    ((color shr 11 and 31) shl 5) or (color shr 3 and 31)
+                histogram[key] = (histogram[key] ?: 0) + 1
             }
-            val q = ArrayDeque<Int>(); q.add(i); seen[i] = true
-            var minx = i % cols; var maxx = minx; var miny = i / cols; var maxy = miny
-            var sr = 0L; var sg = 0L; var sb = 0L; var n = 0
-            while (q.isNotEmpty()) {
-                val z = q.removeFirst(); val x = z % cols; val y = z / cols; val cc = colors[z]
-                sr += cc shr 16 and 255; sg += cc shr 8 and 255; sb += cc and 255; n++
-                minx = min(minx, x); maxx = max(maxx, x); miny = min(miny, y); maxy = max(maxy, y)
-                for (nz in intArrayOf(z-1, z+1, z-cols, z+cols)) {
-                    if (nz !in colors.indices || seen[nz] || abs(nz / cols - y) > 1) continue
-                    seen[nz] = true
-                    val nc = colors[nz]; val nr = nc shr 16 and 255; val ng = nc shr 8 and 255; val nb = nc and 255
-                    if (sqrt(((nr-tr)*(nr-tr)+(ng-tg)*(ng-tg)+(nb-tb)*(nb-tb)).toDouble()) > 65) q.add(nz)
+        }
+
+        val dominant = histogram.maxByOrNull { it.value }?.key ?: return emptyList()
+        val bgR = (dominant shr 10 and 31) * 8
+        val bgG = (dominant shr 5 and 31) * 8
+        val bgB = (dominant and 31) * 8
+        val seen = BooleanArray(pixels.size)
+        val queue = IntArray(pixels.size)
+        val balls = ArrayList<Ball>(16)
+
+        for (i in pixels.indices) {
+            if (seen[i]) continue
+            val color = pixels[i]
+            val red = color shr 16 and 255
+            val green = color shr 8 and 255
+            val blue = color and 255
+            val dr = red - bgR
+            val dg = green - bgG
+            val db = blue - bgB
+            if (sqrt((dr * dr + dg * dg + db * db).toFloat()) < 65f) {
+                seen[i] = true
+                continue
+            }
+
+            var head = 0
+            var tail = 0
+            queue[tail++] = i
+            seen[i] = true
+            var minX = i % cols
+            var maxX = minX
+            var minY = i / cols
+            var maxY = minY
+            var sumR = 0L
+            var sumG = 0L
+            var sumB = 0L
+            var count = 0
+
+            while (head < tail) {
+                val current = queue[head++]
+                val px = current % cols
+                val py = current / cols
+                val pc = pixels[current]
+                sumR += pc shr 16 and 255
+                sumG += pc shr 8 and 255
+                sumB += pc and 255
+                count++
+                if (px < minX) minX = px
+                if (px > maxX) maxX = px
+                if (py < minY) minY = py
+                if (py > maxY) maxY = py
+
+                // Four-connected flood fill without allocating a neighbor array
+                // for every sampled pixel.
+                val leftIndex = if (px > 0) current - 1 else -1
+                val rightIndex = if (px + 1 < cols) current + 1 else -1
+                val upIndex = if (py > 0) current - cols else -1
+                val downIndex = if (py + 1 < rows) current + cols else -1
+                val neighbors = intArrayOf(leftIndex, rightIndex, upIndex, downIndex)
+                for (next in neighbors) {
+                    if (next < 0 || seen[next]) continue
+                    seen[next] = true
+                    val nc = pixels[next]
+                    val nr = (nc shr 16 and 255) - bgR
+                    val ng = (nc shr 8 and 255) - bgG
+                    val nb = (nc and 255) - bgB
+                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
+                        queue[tail++] = next
+                    }
                 }
             }
-            val ww = (maxx-minx+1)*step; val hh = (maxy-miny+1)*step; val d = max(ww, hh).toFloat()
-            if (d in 12f..b.width*.07f && ww.toFloat()/hh in .65f..1.5f && n > 2) {
-                val ar = (sr/n).toInt(); val ag = (sg/n).toInt(); val ab = (sb/n).toInt()
-                balls.add(Ball(Vec((minx+maxx)*step/2f, (miny+maxy)*step/2f), d/2,
-                    ar > 185 && ag > 185 && ab > 185))
+
+            val width = (maxX - minX + 1) * step
+            val height = (maxY - minY + 1) * step
+            val diameter = max(width, height).toFloat()
+            val aspect = width.toFloat() / height.coerceAtLeast(1)
+            val fillRatio = count.toFloat() / ((maxX - minX + 1) * (maxY - minY + 1))
+            if (diameter in 12f..(bitmap.width * 0.07f) &&
+                aspect in 0.65f..1.5f && fillRatio > 0.18f && count >= 4) {
+                val avgR = (sumR / count).toInt()
+                val avgG = (sumG / count).toInt()
+                val avgB = (sumB / count).toInt()
+                balls.add(
+                    Ball(
+                        Vec(x0 + (minX + maxX) * step / 2f,
+                            y0 + (minY + maxY) * step / 2f),
+                        diameter / 2f,
+                        avgR > 185 && avgG > 185 && avgB > 185
+                    )
+                )
             }
         }
-        return balls.take(20)
+        return balls.sortedByDescending { it.r }.take(20)
     }
 
     private fun notification(): Notification {
