@@ -1,0 +1,27 @@
+package com.amir.poolaimassist
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.View
+class OverlayView(c:Context):View(c){
+ @Volatile var plans:List<PathPlan> = emptyList()
+ @Volatile var balls:List<Ball> = emptyList()
+ @Volatile var pockets:List<Vec> = emptyList()
+ private val p=Paint(3)
+ override fun onDraw(c:Canvas){
+  super.onDraw(c)
+  p.style=Paint.Style.STROKE;p.strokeWidth=4f;p.color=Color.CYAN
+  pockets.forEach{c.drawCircle(it.x,it.y,17f,p)}
+  balls.forEach{p.style=Paint.Style.STROKE;p.color=if(it.cue)Color.WHITE else Color.LTGRAY;c.drawCircle(it.p.x,it.p.y,it.r,p)}
+  val best=plans.firstOrNull()?:return
+  p.style=Paint.Style.STROKE;p.strokeWidth=5f;p.color=if(best.blocked)Color.RED else Color.YELLOW
+  c.drawLine(best.cueStart.x,best.cueStart.y,best.ghost.x,best.ghost.y,p)
+  c.drawLine(best.objectStart.x,best.objectStart.y,best.pocket.x,best.pocket.y,p)
+  p.color=Color.MAGENTA;p.strokeWidth=3f
+  c.drawLine(best.ghost.x,best.ghost.y,best.cueAfter.x,best.cueAfter.y,p)
+  c.drawLine(best.cueAfter.x,best.cueAfter.y,best.cueEnd.x,best.cueEnd.y,p)
+  if(best.bank){p.color=Color.GREEN;c.drawLine(best.objectStart.x,best.objectStart.y,(best.objectStart.x+best.pocket.x)/2,(best.objectStart.y+best.pocket.y)/2,p)}
+ }
+}
