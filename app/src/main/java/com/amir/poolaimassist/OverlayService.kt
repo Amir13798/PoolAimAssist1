@@ -174,8 +174,11 @@ class OverlayService : Service() {
         }
         val sizeButton = headerButton("↕") {
             panelLarge = !panelLarge
+            panelScroll?.layoutParams = panelScroll?.layoutParams?.apply {
+                height = dp(if (panelLarge) 560 else 410)
+            }
             panelParams?.let { lp ->
-                lp.width = if (panelCollapsed) dp(112) else if (panelLarge) dp(290) else dp(240)
+                lp.width = if (panelCollapsed) dp(160) else if (panelLarge) dp(290) else dp(240)
                 wm?.updateViewLayout(panel, lp)
             }
         }
