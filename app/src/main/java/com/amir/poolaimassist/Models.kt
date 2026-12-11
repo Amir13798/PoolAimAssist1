@@ -8,4 +8,4 @@ data class Vec(val x:Float,val y:Float) {
  fun unit():Vec { val l=len(); return if(l<0.001f) Vec(0f,0f) else this*(1f/l) }
 }
 data class Ball(val p:Vec,val r:Float,val cue:Boolean)
-data class PathPlan(val cueStart:Vec,val ghost:Vec,val objectStart:Vec,val pocket:Vec,val cueAfter:Vec,val cueEnd:Vec,val blocked:Boolean,val bank:Boolean,val score:Float,val cutAngle:Float=0f,val bankPoint:Vec?=null,val comboPoint:Vec?=null,val comboTarget:Vec?=null)
+data class PathPlan(val cueStart:Vec,val ghost:Vec,val objectStart:Vec,val pocket:Vec,val cueAfter:Vec,val cueEnd:Vec,val blocked:Boolean,val bank:Boolean,val score:Float,val cutAngle:Float=0f,val bankPoint:Vec?=null,val comboPoint:Vec?=null,val comboTarget:Vec?=null,val aimEnd:Vec?=null)
