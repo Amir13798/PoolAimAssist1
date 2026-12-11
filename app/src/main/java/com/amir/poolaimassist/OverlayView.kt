@@ -22,6 +22,8 @@ class OverlayView(c:Context):View(c) {
  @Volatile var showCollisionMarker=true
  @Volatile var showObjectDestination=true
  @Volatile var showCueRailMarker=true
+ val visiblePlans:List<PathPlan>
+  get() = plans.filter { (showBank || !it.bank) && (showCombo || it.comboPoint == null) }
  private val p=Paint(Paint.ANTI_ALIAS_FLAG)
  private fun marker(c:Canvas,v:Vec,color:Int,label:String,r:Float=12f) {
   p.style=Paint.Style.STROKE;p.color=color;p.strokeWidth=(lineThickness*0.75f).coerceAtLeast(2f)
@@ -38,9 +40,10 @@ class OverlayView(c:Context):View(c) {
    balls.forEach{p.color=if(it.cue)Color.WHITE else Color.LTGRAY;c.drawCircle(it.p.x,it.p.y,it.r,p)}
    p.color=Color.CYAN;pockets.forEach{c.drawCircle(it.x,it.y,15f,p)}
   }
-  if(plans.isEmpty())return
-  val index=selectedPlanIndex.coerceIn(0,plans.lastIndex)
-  val best=plans[index]
+  val options=visiblePlans
+  if(options.isEmpty())return
+  val index=selectedPlanIndex.coerceIn(0,options.lastIndex)
+  val best=options[index]
   if(showAim) {
    p.style=Paint.Style.STROKE;p.color=if(best.blocked)Color.RED else Color.YELLOW;p.strokeWidth=lineThickness
    c.drawLine(best.cueStart.x,best.cueStart.y,best.ghost.x,best.ghost.y,p)
@@ -86,6 +89,6 @@ class OverlayView(c:Context):View(c) {
   p.style=Paint.Style.FILL;p.color=Color.WHITE;p.textSize=25f
   val kind=when { best.comboPoint!=null -> "ترکیبی"; best.bank -> "بانکی"; else -> "مستقیم" }
   val state=if(best.blocked)" • مانع احتمالی" else " • مسیر باز"
-  c.drawText("مسیر ${index+1}/${plans.size} • زاویه برش: ${best.cutAngle.roundToInt()}° • $kind$state",18f,(height-28f).coerceAtLeast(32f),p)
+  c.drawText("مسیر ${index+1}/${options.size} • زاویه برش: ${best.cutAngle.roundToInt()}° • $kind$state",18f,(height-28f).coerceAtLeast(32f),p)
  }
 }
