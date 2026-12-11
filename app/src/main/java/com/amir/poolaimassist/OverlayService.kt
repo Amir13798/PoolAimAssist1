@@ -20,6 +20,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.*
 import java.util.concurrent.atomic.AtomicBoolean
+import org.opencv.android.OpenCVLoader
+import org.opencv.android.Utils
+import org.opencv.core.Core
+import org.opencv.core.Mat
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
 
 class OverlayService : Service() {
     private var projection: MediaProjection? = null
@@ -42,6 +48,7 @@ class OverlayService : Service() {
     private var lastForegroundPackage: String? = null
     // Previous frame is used only for light positional stabilization.
     private var previousBalls: List<Ball> = emptyList()
+    private var openCvReady = false
 
     override fun onBind(i: Intent?) = null
 
@@ -60,6 +67,7 @@ class OverlayService : Service() {
             override fun onStop() { stopSelf() }
         }, handler)
 
+        openCvReady = runCatching { OpenCVLoader.initLocal() }.getOrDefault(false)
         workerThread = HandlerThread("PoolGuideVision", android.os.Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
         workerHandler = Handler(workerThread!!.looper)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -217,8 +225,23 @@ class OverlayService : Service() {
             textSize = 12f
             setPadding(4, 5, 4, 4)
         })
-        tool("روشن / خاموش کردن همه خطوط", true) { guide?.showAllPaths = it }
-        tool("ایم اسیست / خط نشانه", true) { guide?.showAim = it }
+        var allPathsEnabled = true
+        val masterToggle = Button(this).apply {
+            text = "⏻  راهنمای مسیر: روشن"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(20, 125, 78))
+            setOnClickListener {
+                allPathsEnabled = !allPathsEnabled
+                guide?.showAllPaths = allPathsEnabled
+                text = if (allPathsEnabled) "⏻  راهنمای مسیر: روشن" else "⏻  راهنمای مسیر: خاموش"
+                setBackgroundColor(if (allPathsEnabled) Color.rgb(20, 125, 78) else Color.rgb(145, 55, 55))
+                guide?.invalidate()
+            }
+        }
+        panelBody!!.addView(masterToggle, LinearLayout.LayoutParams(-1, 50).apply { bottomMargin = 6 })
+        tool("خط نشانه‌گیری توپ سفید", true) { guide?.showAim = it }
         tool("مسیر توپ هدف", true) { guide?.showObjectPath = it }
         tool("مسیر توپ سفید بعد از ضربه", true) { guide?.showCueAfter = it }
         tool("ادامه خط نشانه تا جلوتر", true) { guide?.showExtendedAim = it }
@@ -272,7 +295,7 @@ class OverlayService : Service() {
             }
         }, LinearLayout.LayoutParams(-1, 40).apply { bottomMargin = 3 })
         guidanceText = TextView(this).apply {
-            text = "در انتظار تشخیص میز و توپ‌ها..."
+            text = "در انتظار تشخیص توپ‌ها..."
             setTextColor(Color.rgb(150, 220, 235))
             textSize = 12f
             setPadding(7, 9, 7, 9)
@@ -336,7 +359,8 @@ class OverlayService : Service() {
             // Restrict detection to the expected playing-table area. This avoids
             // treating score labels, buttons and decorative UI as extra balls.
             val tableWidth = img.width * 0.92f
-            val tableHeight = tableWidth * 0.50f
+            // Keep the search region inside the visible landscape play area.
+            val tableHeight = min(tableWidth * 0.50f, img.height * 0.84f)
             val centerY = img.height * 0.52f
             val left = (img.width - tableWidth) / 2f
             val top = (centerY - tableHeight / 2f).coerceAtLeast(0f)
@@ -369,7 +393,7 @@ class OverlayService : Service() {
                 }
             } else {
                 guide?.post {
-                    guidanceText?.text = "توپ سفید تشخیص داده نشد • اجسام پیدا شده: ${found.size} • میز را کامل در صفحه نگه دارید"
+                    guidanceText?.text = "توپ سفید تشخیص داده نشد • توپ‌های دایره‌ای: ${found.size} • میز را افقی و کامل نشان دهید"
                     guide?.balls = found
                     guide?.pockets = emptyList()
                     guide?.plans = emptyList()
@@ -377,7 +401,7 @@ class OverlayService : Service() {
                 }
             }
         } catch (_: Exception) {
-            guide?.post { guidanceText?.text = "خطا در پردازش تصویر؛ راهنما دوباره تلاش می‌کند" }
+            guide?.post { guidanceText?.text = "خطا در تحلیل تصویر؛ مجوز ضبط صفحه و نمایش بازی را بررسی کنید" }
         } finally {
             img.close()
         }
@@ -416,166 +440,83 @@ class OverlayService : Service() {
     }
 
     private fun detect(bitmap: Bitmap, region: RectF): List<Ball> {
-        // Sample only the table ROI. A compact grid keeps CPU and allocations low
-        // while preserving enough resolution for normal pool-ball sizes.
-        val step = 5
+        if (!openCvReady) return emptyList()
         val x0 = region.left.toInt().coerceIn(0, bitmap.width - 1)
         val y0 = region.top.toInt().coerceIn(0, bitmap.height - 1)
         val x1 = region.right.toInt().coerceIn(x0 + 1, bitmap.width)
         val y1 = region.bottom.toInt().coerceIn(y0 + 1, bitmap.height)
-        val cols = (x1 - x0) / step
-        val rows = (y1 - y0) / step
-        if (cols < 2 || rows < 2) return emptyList()
+        val crop = Bitmap.createBitmap(bitmap, x0, y0, x1 - x0, y1 - y0)
+        val rgba = Mat()
+        val gray = Mat()
+        val circles = Mat()
+        try {
+            Utils.bitmapToMat(crop, rgba)
+            Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
+            Imgproc.medianBlur(gray, gray, 5)
 
-        val pixels = IntArray(cols * rows)
-        val histogram = HashMap<Int, Int>(256)
-        var index = 0
-        for (gy in 0 until rows) {
-            val py = y0 + gy * step
-            for (gx in 0 until cols) {
-                val color = bitmap.getPixel(x0 + gx * step, py)
-                pixels[index++] = color
-                val key = ((color shr 19 and 31) shl 10) or
-                    ((color shr 11 and 31) shl 5) or (color shr 3 and 31)
-                histogram[key] = (histogram[key] ?: 0) + 1
-            }
-        }
+            // Hough circle detection looks for the ball boundary, not connected
+            // colour patches. This is important for striped and multi-colour balls.
+            val expectedRadius = region.width() / 64.0
+            Imgproc.HoughCircles(
+                gray, circles, Imgproc.HOUGH_GRADIENT,
+                1.2, expectedRadius * 1.55,
+                105.0, 25.0,
+                max(8, (expectedRadius * 0.52).toInt()),
+                max(12, (expectedRadius * 1.48).toInt())
+            )
+            val candidates = ArrayList<Pair<Ball, Float>>(16)
+            for (i in 0 until circles.cols()) {
+                val v = circles.get(0, i) ?: continue
+                if (v.size < 3) continue
+                val cx = v[0].toFloat() + x0
+                val cy = v[1].toFloat() + y0
+                val radius = v[2].toFloat()
+                if (radius <= 0f) continue
 
-        val dominant = histogram.maxByOrNull { it.value }?.key ?: return emptyList()
-        val bgR = (dominant shr 10 and 31) * 8
-        val bgG = (dominant shr 5 and 31) * 8
-        val bgB = (dominant and 31) * 8
-        val seen = BooleanArray(pixels.size)
-        val queue = IntArray(pixels.size)
-        val candidates = ArrayList<Pair<Ball, Float>>(16)
-
-        for (i in pixels.indices) {
-            if (seen[i]) continue
-            val color = pixels[i]
-            val red = color shr 16 and 255
-            val green = color shr 8 and 255
-            val blue = color and 255
-            val dr = red - bgR
-            val dg = green - bgG
-            val db = blue - bgB
-            if (sqrt((dr * dr + dg * dg + db * db).toFloat()) < 65f) {
-                seen[i] = true
-                continue
-            }
-
-            var head = 0
-            var tail = 0
-            queue[tail++] = i
-            seen[i] = true
-            var minX = i % cols
-            var maxX = minX
-            var minY = i / cols
-            var maxY = minY
-            var sumR = 0L
-            var sumG = 0L
-            var sumB = 0L
-            var count = 0
-
-            while (head < tail) {
-                val current = queue[head++]
-                val px = current % cols
-                val py = current / cols
-                val pc = pixels[current]
-                sumR += pc shr 16 and 255
-                sumG += pc shr 8 and 255
-                sumB += pc and 255
-                count++
-                if (px < minX) minX = px
-                if (px > maxX) maxX = px
-                if (py < minY) minY = py
-                if (py > maxY) maxY = py
-
-                // Four-connected flood fill without allocating a neighbor array
-                // for every sampled pixel.
-                val leftIndex = if (px > 0) current - 1 else -1
-                val rightIndex = if (px + 1 < cols) current + 1 else -1
-                val upIndex = if (py > 0) current - cols else -1
-                val downIndex = if (py + 1 < rows) current + cols else -1
-                if (leftIndex >= 0 && !seen[leftIndex]) {
-                    val nc = pixels[leftIndex]
-                    val nr = (nc shr 16 and 255) - bgR
-                    val ng = (nc shr 8 and 255) - bgG
-                    val nb = (nc and 255) - bgB
-                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
-                        seen[leftIndex] = true
-                        queue[tail++] = leftIndex
-                    }
+                // Estimate how much of the ball is truly white. A striped ball
+                // has a white band, but the cue ball is white around most of its rim.
+                var whiteSamples = 0
+                var samples = 0
+                for (sample in 0 until 16) {
+                    val angle = (2.0 * Math.PI * sample / 16.0)
+                    val sx = (cx + cos(angle).toFloat() * radius * 0.56f).roundToInt()
+                    val sy = (cy + sin(angle).toFloat() * radius * 0.56f).roundToInt()
+                    if (sx !in 0 until bitmap.width || sy !in 0 until bitmap.height) continue
+                    val color = bitmap.getPixel(sx, sy)
+                    val red = Color.red(color)
+                    val green = Color.green(color)
+                    val blue = Color.blue(color)
+                    val hi = max(red, max(green, blue))
+                    val lo = min(red, min(green, blue))
+                    if (lo >= 168 && hi - lo <= 72) whiteSamples++
+                    samples++
                 }
-                if (rightIndex >= 0 && !seen[rightIndex]) {
-                    val nc = pixels[rightIndex]
-                    val nr = (nc shr 16 and 255) - bgR
-                    val ng = (nc shr 8 and 255) - bgG
-                    val nb = (nc and 255) - bgB
-                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
-                        seen[rightIndex] = true
-                        queue[tail++] = rightIndex
-                    }
-                }
-                if (upIndex >= 0 && !seen[upIndex]) {
-                    val nc = pixels[upIndex]
-                    val nr = (nc shr 16 and 255) - bgR
-                    val ng = (nc shr 8 and 255) - bgG
-                    val nb = (nc and 255) - bgB
-                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
-                        seen[upIndex] = true
-                        queue[tail++] = upIndex
-                    }
-                }
-                if (downIndex >= 0 && !seen[downIndex]) {
-                    val nc = pixels[downIndex]
-                    val nr = (nc shr 16 and 255) - bgR
-                    val ng = (nc shr 8 and 255) - bgG
-                    val nb = (nc and 255) - bgB
-                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
-                        seen[downIndex] = true
-                        queue[tail++] = downIndex
-                    }
-                }
-            }
-
-            val width = (maxX - minX + 1) * step
-            val height = (maxY - minY + 1) * step
-            val diameter = max(width, height).toFloat()
-            val aspect = width.toFloat() / height.coerceAtLeast(1)
-            val fillRatio = count.toFloat() / ((maxX - minX + 1) * (maxY - minY + 1))
-            val avgR = (sumR / count).toInt()
-            val avgG = (sumG / count).toInt()
-            val avgB = (sumB / count).toInt()
-            val maxChannel = max(avgR, max(avgG, avgB))
-            val minChannel = min(avgR, min(avgG, avgB))
-            val expectedDiameter = region.width() / 30f
-            // Filter components using the expected physical ball size and
-            // near-circular geometry, rather than accepting arbitrary blobs.
-            val roundness = min(width, height).toFloat() /
-                max(width, height).coerceAtLeast(1)
-            if (diameter in (expectedDiameter * 0.55f)..(expectedDiameter * 1.65f) &&
-                roundness >= 0.76f && fillRatio >= 0.34f && count >= 6) {
-                val ball = Ball(
-                    Vec(x0 + (minX + maxX) * step / 2f,
-                        y0 + (minY + maxY) * step / 2f),
-                    diameter / 2f,
-                    false
+                val whiteRatio = if (samples == 0) 0f else whiteSamples.toFloat() / samples
+                candidates.add(
+                    Ball(Vec(cx, cy), radius, false) to whiteRatio
                 )
-                // Choose one cue candidate after geometric filtering, instead
-                // of marking every bright striped ball as the cue.
-                val spread = maxChannel - minChannel
-                val whiteScore = if (minChannel > 185 && spread < 65)
-                    minChannel.toFloat() - spread * 0.9f
-                else Float.NEGATIVE_INFINITY
-                candidates.add(ball to whiteScore)
             }
-        }
-        val ordered = candidates.sortedByDescending { it.first.r }.take(20)
-        val cueIndex = ordered.indices
-            .filter { ordered[it].second.isFinite() && ordered[it].second >= 150f }
-            .maxByOrNull { ordered[it].second }
-        return ordered.mapIndexed { index, candidate ->
-            if (index == cueIndex) candidate.first.copy(cue = true) else candidate.first
+
+            // Remove duplicate detections of the same physical ball.
+            val unique = ArrayList<Pair<Ball, Float>>(16)
+            for (candidate in candidates.sortedByDescending { it.first.r }) {
+                val duplicate = unique.any {
+                    (it.first.p - candidate.first.p).len() <
+                        min(it.first.r, candidate.first.r) * 1.15f
+                }
+                if (!duplicate) unique.add(candidate)
+            }
+            val cueIndex = unique.indices
+                .filter { unique[it].second >= 0.64f }
+                .maxByOrNull { unique[it].second }
+            return unique.take(16).mapIndexed { index, candidate ->
+                if (index == cueIndex) candidate.first.copy(cue = true) else candidate.first
+            }
+        } finally {
+            crop.recycle()
+            rgba.release()
+            gray.release()
+            circles.release()
         }
     }
 
