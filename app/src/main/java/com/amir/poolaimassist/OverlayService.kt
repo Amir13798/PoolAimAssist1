@@ -523,7 +523,7 @@ class OverlayService : Service() {
                     Vec(b.left + inset, b.top + inset),
                     Vec((b.left + b.right) / 2f, b.top + inset),
                     Vec(b.right - inset, b.top + inset),
-                    Vec(b.right - inset, (b.top + b.bottom) / 2f),
+                    Vec(b.right - inset, b.bottom - inset),
                     Vec((b.left + b.right) / 2f, b.bottom - inset),
                     Vec(b.left + inset, b.bottom - inset)
                 )
