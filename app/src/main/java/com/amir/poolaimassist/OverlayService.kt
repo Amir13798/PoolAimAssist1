@@ -1,6 +1,8 @@
 package com.amir.poolaimassist
 
 import android.app.*
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.*
@@ -26,6 +28,7 @@ class OverlayService : Service() {
     private var panelBody: LinearLayout? = null
     private var guidanceText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var gameVisible = false
 
     override fun onBind(i: Intent?) = null
 
@@ -68,6 +71,24 @@ class OverlayService : Service() {
             }
         })
         return START_NOT_STICKY
+    }
+
+    private fun isGameForeground(): Boolean {
+        val usage = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val end = System.currentTimeMillis()
+        val events = usage.queryEvents(end - 10_000L, end)
+        val event = UsageEvents.Event()
+        var foregroundPackage: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                foregroundPackage = event.packageName
+            } else if (event.eventType == UsageEvents.Event.ACTIVITY_PAUSED &&
+                foregroundPackage == event.packageName) {
+                foregroundPackage = null
+            }
+        }
+        return foregroundPackage == "com.miniclip.eightballpool"
     }
 
     private fun createPanel(type: Int) {
