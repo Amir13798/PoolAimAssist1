@@ -16,6 +16,7 @@ import android.os.*
 import android.view.*
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.*
 import java.util.concurrent.atomic.AtomicBoolean
@@ -152,7 +153,10 @@ class OverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(dark)
             addView(header)
-            addView(panelBody)
+            addView(ScrollView(this).apply {
+                isFillViewport = true
+                addView(panelBody, ScrollView.LayoutParams(-1, -2))
+            }, LinearLayout.LayoutParams(-1, dp(410)))
         }
         fun tool(label: String, initial: Boolean, change: (Boolean) -> Unit) {
             var enabled = initial
@@ -180,6 +184,9 @@ class OverlayService : Service() {
         tool("مسیر توپ سفید بعد از ضربه", true) { guide?.showCueAfter = it }
         tool("ادامه خط نشانه تا جلوتر", true) { guide?.showExtendedAim = it }
         tool("نمایش توپ‌ها و جیب‌ها", true) { guide?.showBalls = it }
+        tool("علامت نقطه برخورد", true) { guide?.showCollisionMarker = it }
+        tool("علامت مقصد توپ هدف", true) { guide?.showObjectDestination = it }
+        tool("علامت برخورد توپ سفید با باند", true) { guide?.showCueRailMarker = it }
         tool("راهنمای ضربه بانکی", true) { guide?.showBank = it }
         tool("راهنمای ضربه ترکیبی", true) { guide?.showCombo = it }
         val routeRow = LinearLayout(this).apply {
@@ -227,13 +234,14 @@ class OverlayService : Service() {
         }, LinearLayout.LayoutParams(-1, 40).apply { bottomMargin = 3 })
         guidanceText = TextView(this).apply {
             text = "در انتظار تشخیص میز و توپ‌ها..."
-            setTextColor(Color.WHITE)
-            textSize = 11f
-            setPadding(5, 7, 5, 7)
+            setTextColor(Color.rgb(150, 220, 235))
+            textSize = 12f
+            setPadding(7, 9, 7, 9)
+            setBackgroundColor(Color.rgb(35, 44, 58))
         }
         panelBody!!.addView(guidanceText)
         panelBody!!.addView(TextView(this).apply {
-            text = "سه خط: سفید تا برخورد، توپ هدف تا پاکت، و مسیر تقریبی سفید پس از برخورد. قدرت و چرخش خودکار خوانده نمی‌شود؛ مقصد سفید تخمینی است."
+            text = "سه خط راهنما: سفید تا نقطه برخورد، توپ هدف تا مقصد، و مسیر توپ سفید پس از برخورد. نشانگر صورتی محل تخمینی برخورد توپ سفید با باند است، نه محل توقف آن. قدرت و چرخش خودکار خوانده نمی‌شود."
             setTextColor(Color.LTGRAY)
             textSize = 10f
             setPadding(4, 6, 4, 5)
