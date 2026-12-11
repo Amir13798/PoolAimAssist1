@@ -13,6 +13,20 @@ object TrajectoryEngine {
  private fun blocked(a:Vec,b:Vec,balls:List<Ball>,cue:Ball,target:Ball,r:Float):Boolean =
   balls.any { it!==cue && it!==target && distPointSegment(it.p,a,b)<r+it.r*0.88f }
  private fun angle(a:Vec,b:Vec)=acos(dot(a.unit(),b.unit()).coerceIn(-1f,1f))*180f/PI.toFloat()
+ private fun cueRayEnd(from:Vec,direction:Vec,b:RectF,radius:Float):Vec {
+  val d=direction.unit()
+  if(d.len()<0.9f)return from
+  val left=b.left+radius
+  val right=b.right-radius
+  val top=b.top+radius
+  val bottom=b.bottom-radius
+  var best=Float.POSITIVE_INFINITY
+  if(d.x>0.0001f) best=min(best,(right-from.x)/d.x)
+  if(d.x< -0.0001f) best=min(best,(left-from.x)/d.x)
+  if(d.y>0.0001f) best=min(best,(bottom-from.y)/d.y)
+  if(d.y< -0.0001f) best=min(best,(top-from.y)/d.y)
+  return if(best.isFinite() && best>0f) from+d*best else from
+ }
  private fun railHit(from:Vec,to:Vec,rail:Int,b:RectF):Vec? {
   val d=to-from
   if(rail<2) {
@@ -43,9 +57,9 @@ object TrajectoryEngine {
    val cut=angle(aim,dir); if(cut>88f)continue
    val blocked=blocked(cue.p,ghost,balls,cue,target,cue.r) ||
     blocked(target.p,pocket,balls,cue,target,cue.r)
-   val residual=(aim-dir*dot(aim,dir)).unit()
-   val after=ghost+residual*diameter*1.5f
-   val end=after+residual*(diagonal*0.30f)
+   val residual=(aim-dir*(2f*dot(aim,dir))).unit()
+   val after=ghost+residual*diameter*0.8f
+   val end=cueRayEnd(after,residual,bounds,cue.r)
    val score=cut+(target.p-pocket).len()/diagonal*7f+(if(blocked)10000f else 0f)
    result.add(PathPlan(cue.p,ghost,target.p,pocket,after,end,blocked,false,score,cut,null))
   }
@@ -65,9 +79,9 @@ object TrajectoryEngine {
    val blocked=blocked(cue.p,target.p-dir*diameter,balls,cue,target,cue.r) ||
     blocked(target.p,hit,balls,cue,target,cue.r) ||
     blocked(hit,pocket,balls,cue,target,cue.r)
-   val residual=(aim-dir*dot(aim,dir)).unit()
-   val after=target.p-dir*diameter+residual*diameter*1.5f
-   val end=after+residual*(diagonal*0.30f)
+   val residual=(aim-dir*(2f*dot(aim,dir))).unit()
+   val after=target.p-dir*diameter+residual*diameter*0.8f
+   val end=cueRayEnd(after,residual,bounds,cue.r)
    val length=(target.p-hit).len()+(hit-pocket).len()
    val score=cut+length/diagonal*9f+24f+(if(blocked)10000f else 0f)
    result.add(PathPlan(cue.p,target.p-dir*diameter,target.p,pocket,after,end,blocked,true,score,cut,hit))
