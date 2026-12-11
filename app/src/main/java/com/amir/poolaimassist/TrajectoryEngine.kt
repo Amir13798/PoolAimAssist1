@@ -107,11 +107,11 @@ object TrajectoryEngine {
     if(aim.len()<0.9f)continue
     val cut=angle(aim,firstDir)
     if(cut>78f)continue
-    val firstBlocked=balls.any {
-     it!==cue && it!==first && it!==second &&
-      (distPointSegment(it.p,cue.p,ghost)<cue.r+it.r*0.88f ||
-       distPointSegment(it.p,first.p,comboContact)<cue.r+it.r*0.88f ||
-       distPointSegment(it.p,second.p,pocket)<cue.r+it.r*0.88f)
+    val firstBlocked=balls.any { obstacle ->
+     obstacle!==cue && obstacle!==first && obstacle!==second &&
+      (distPointSegment(obstacle.p,cue.p,ghost)<cue.r+obstacle.r*0.88f ||
+       distPointSegment(obstacle.p,first.p,comboContact)<first.r+obstacle.r*0.88f ||
+       distPointSegment(obstacle.p,second.p,pocket)<second.r+obstacle.r*0.88f)
     }
     val residual=(aim-firstDir*(2f*dot(aim,firstDir))).unit()
     val after=ghost+residual*cue.r*1.6f
