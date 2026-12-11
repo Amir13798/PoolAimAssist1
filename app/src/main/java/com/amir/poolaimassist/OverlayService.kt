@@ -89,8 +89,9 @@ class OverlayService : Service() {
                 if (visible != gameVisible) {
                     gameVisible = visible
                     guide?.visibility = if (visible) View.VISIBLE else View.GONE
-                    panel?.visibility = if (visible) View.VISIBLE else View.GONE
+                    panel?.visibility = View.VISIBLE
                 }
+                if (!visible) guidanceText?.text = "بازی 8 Ball Pool را باز کنید؛ پنل راهنما آماده است."
                 if (visible && processing.compareAndSet(false, true)) {
                     workerHandler?.post {
                         try { process() } finally { processing.set(false) }
@@ -167,7 +168,7 @@ class OverlayService : Service() {
             headerTitle.text = if (panelCollapsed) "🎱 راهنما" else "POOL AIM"
             collapseButton.text = if (panelCollapsed) "باز" else "−"
             panelParams?.let { lp ->
-                lp.width = if (panelCollapsed) dp(112) else if (panelLarge) dp(290) else dp(240)
+                lp.width = if (panelCollapsed) dp(160) else if (panelLarge) dp(290) else dp(240)
                 wm?.updateViewLayout(panel, lp)
             }
         }
@@ -365,7 +366,7 @@ class OverlayService : Service() {
                 }
             } else {
                 guide?.post {
-                    guidanceText?.text = "توپ سفید شناسایی نشد؛ میز را کامل در صفحه نگه دارید"
+                    guidanceText?.text = "توپ سفید تشخیص داده نشد • اجسام پیدا شده: ${found.size} • میز را کامل در صفحه نگه دارید"
                     guide?.balls = found
                     guide?.pockets = emptyList()
                     guide?.plans = emptyList()
