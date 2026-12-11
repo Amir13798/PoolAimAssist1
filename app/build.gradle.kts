@@ -9,8 +9,8 @@ android {
         applicationId = "com.amir.poolaimassist"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1-dev"
+        versionCode = 3
+        versionName = "1.4-alpha"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -20,4 +20,5 @@ android {
 }
 dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("org.opencv:opencv:4.10.0")
 }
