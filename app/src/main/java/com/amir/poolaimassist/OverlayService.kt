@@ -407,36 +407,44 @@ class OverlayService : Service() {
                 val upIndex = if (py > 0) current - cols else -1
                 val downIndex = if (py + 1 < rows) current + cols else -1
                 if (leftIndex >= 0 && !seen[leftIndex]) {
-                    seen[leftIndex] = true
                     val nc = pixels[leftIndex]
                     val nr = (nc shr 16 and 255) - bgR
                     val ng = (nc shr 8 and 255) - bgG
                     val nb = (nc and 255) - bgB
-                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) queue[tail++] = leftIndex
+                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
+                        seen[leftIndex] = true
+                        queue[tail++] = leftIndex
+                    }
                 }
                 if (rightIndex >= 0 && !seen[rightIndex]) {
-                    seen[rightIndex] = true
                     val nc = pixels[rightIndex]
                     val nr = (nc shr 16 and 255) - bgR
                     val ng = (nc shr 8 and 255) - bgG
                     val nb = (nc and 255) - bgB
-                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) queue[tail++] = rightIndex
+                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
+                        seen[rightIndex] = true
+                        queue[tail++] = rightIndex
+                    }
                 }
                 if (upIndex >= 0 && !seen[upIndex]) {
-                    seen[upIndex] = true
                     val nc = pixels[upIndex]
                     val nr = (nc shr 16 and 255) - bgR
                     val ng = (nc shr 8 and 255) - bgG
                     val nb = (nc and 255) - bgB
-                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) queue[tail++] = upIndex
+                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
+                        seen[upIndex] = true
+                        queue[tail++] = upIndex
+                    }
                 }
                 if (downIndex >= 0 && !seen[downIndex]) {
-                    seen[downIndex] = true
                     val nc = pixels[downIndex]
                     val nr = (nc shr 16 and 255) - bgR
                     val ng = (nc shr 8 and 255) - bgG
                     val nb = (nc and 255) - bgB
-                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) queue[tail++] = downIndex
+                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
+                        seen[downIndex] = true
+                        queue[tail++] = downIndex
+                    }
                 }
             }
 
@@ -462,7 +470,7 @@ class OverlayService : Service() {
                         Vec(x0 + (minX + maxX) * step / 2f,
                             y0 + (minY + maxY) * step / 2f),
                         diameter / 2f,
-                        minChannel > 175 && (maxChannel - minChannel) < 75
+                        minChannel > 205 && (maxChannel - minChannel) < 38
                     )
                 )
             }
