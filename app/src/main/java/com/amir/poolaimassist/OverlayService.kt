@@ -445,17 +445,24 @@ class OverlayService : Service() {
             val diameter = max(width, height).toFloat()
             val aspect = width.toFloat() / height.coerceAtLeast(1)
             val fillRatio = count.toFloat() / ((maxX - minX + 1) * (maxY - minY + 1))
-            if (diameter in 12f..(bitmap.width * 0.07f) &&
-                aspect in 0.65f..1.5f && fillRatio > 0.18f && count >= 4) {
-                val avgR = (sumR / count).toInt()
-                val avgG = (sumG / count).toInt()
-                val avgB = (sumB / count).toInt()
+            val avgR = (sumR / count).toInt()
+            val avgG = (sumG / count).toInt()
+            val avgB = (sumB / count).toInt()
+            val maxChannel = max(avgR, max(avgG, avgB))
+            val minChannel = min(avgR, min(avgG, avgB))
+            val expectedDiameter = region.width() / 30f
+            // Filter components using the expected physical ball size and
+            // near-circular geometry, rather than accepting arbitrary blobs.
+            val roundness = min(width, height).toFloat() /
+                max(width, height).coerceAtLeast(1)
+            if (diameter in (expectedDiameter * 0.55f)..(expectedDiameter * 1.65f) &&
+                roundness >= 0.76f && fillRatio >= 0.34f && count >= 6) {
                 balls.add(
                     Ball(
                         Vec(x0 + (minX + maxX) * step / 2f,
                             y0 + (minY + maxY) * step / 2f),
                         diameter / 2f,
-                        avgR > 185 && avgG > 185 && avgB > 185
+                        minChannel > 175 && (maxChannel - minChannel) < 75
                     )
                 )
             }
