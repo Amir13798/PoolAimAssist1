@@ -465,6 +465,10 @@ class OverlayService : Service() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun process() {
+        if (!openCvReady) {
+            guide?.post { guidanceText?.text = "موتور تشخیص تصویر بارگذاری نشد؛ برنامه را ببند و دوباره اجرا کن." }
+            return
+        }
         val img = reader?.acquireLatestImage() ?: return
         try {
             val plane = img.planes[0]
@@ -627,7 +631,7 @@ class OverlayService : Service() {
             }
             val limited = unique.take(16)
             val cueIndex = limited.indices
-                .filter { limited[it].second >= 0.64f }
+                .filter { limited[it].second >= 0.58f }
                 .maxByOrNull { limited[it].second }
             return limited.mapIndexed { index, candidate ->
                 if (index == cueIndex) candidate.first.copy(cue = true) else candidate.first
