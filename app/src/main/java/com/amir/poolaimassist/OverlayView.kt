@@ -42,7 +42,7 @@ class OverlayView(c:Context):View(c) {
    p.style=Paint.Style.STROKE;p.color=if(best.blocked)Color.RED else Color.YELLOW;p.strokeWidth=lineThickness
    c.drawLine(best.cueStart.x,best.cueStart.y,best.ghost.x,best.ghost.y,p)
    if(showExtendedAim) {
-    val d=(best.ghost-best.cueStart).unit();val e=best.ghost+d*220f
+    val d=(best.ghost-best.cueStart).unit();val e=best.aimEnd ?: (best.ghost+d*220f)
     p.strokeWidth=(lineThickness*0.55f).coerceAtLeast(2f)
     c.drawLine(best.ghost.x,best.ghost.y,e.x,e.y,p)
    }
