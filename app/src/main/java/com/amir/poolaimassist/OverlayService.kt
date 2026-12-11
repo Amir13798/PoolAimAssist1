@@ -35,6 +35,8 @@ class OverlayService : Service() {
     private val processing = AtomicBoolean(false)
     private var gameVisible = false
     private var lastForegroundPackage: String? = null
+    // Previous frame is used only for light positional stabilization.
+    private var previousBalls: List<Ball> = emptyList()
 
     override fun onBind(i: Intent?) = null
 
@@ -292,7 +294,8 @@ class OverlayService : Service() {
             val top = (centerY - tableHeight / 2f).coerceAtLeast(0f)
             val b = RectF(left, top, left + tableWidth,
                 (top + tableHeight).coerceAtMost(img.height.toFloat()))
-            val found = detect(frame, b)
+            val detected = detect(frame, b)
+            val found = stabilizeBalls(detected)
             frame.recycle()
             val cue = found.firstOrNull { it.cue }
             if (cue != null) {
@@ -320,14 +323,48 @@ class OverlayService : Service() {
                 guide?.post {
                     guidanceText?.text = "توپ سفید شناسایی نشد؛ میز را کامل در صفحه نگه دارید"
                     guide?.balls = found
+                    guide?.pockets = emptyList()
                     guide?.plans = emptyList()
                     guide?.invalidate()
                 }
             }
         } catch (_: Exception) {
+            guide?.post { guidanceText?.text = "خطا در پردازش تصویر؛ راهنما دوباره تلاش می‌کند" }
         } finally {
             img.close()
         }
+    }
+
+    private fun stabilizeBalls(current: List<Ball>): List<Ball> {
+        if (current.isEmpty()) {
+            previousBalls = emptyList()
+            return current
+        }
+        val used = BooleanArray(previousBalls.size)
+        val stable = current.map { ball ->
+            var bestIndex = -1
+            var bestDistance = Float.POSITIVE_INFINITY
+            previousBalls.forEachIndexed { index, old ->
+                if (!used[index]) {
+                    val distance = (ball.p - old.p).len()
+                    if (distance < bestDistance) {
+                        bestDistance = distance
+                        bestIndex = index
+                    }
+                }
+            }
+            if (bestIndex >= 0 && bestDistance < ball.r * 1.15f) {
+                used[bestIndex] = true
+                val old = previousBalls[bestIndex]
+                Ball(
+                    ball.p * 0.78f + old.p * 0.22f,
+                    ball.r * 0.8f + old.r * 0.2f,
+                    ball.cue
+                )
+            } else ball
+        }
+        previousBalls = stable
+        return stable
     }
 
     private fun detect(bitmap: Bitmap, region: RectF): List<Ball> {
