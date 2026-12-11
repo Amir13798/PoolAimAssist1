@@ -37,6 +37,7 @@ class OverlayService : Service() {
     private var panelParams: WindowManager.LayoutParams? = null
     private var panelCollapsed = false
     private var panelLarge = false
+    private var calibrationView: View? = null
     private var guidanceText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private var workerThread: HandlerThread? = null
@@ -240,14 +241,40 @@ class OverlayService : Service() {
             }
         }
         panelBody!!.addView(masterToggle, LinearLayout.LayoutParams(-1, 50).apply { bottomMargin = 6 })
+        panelBody!!.addView(Button(this).apply {
+            text = "تنظیم محل ۶ جیب میز"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(38, 91, 135))
+            setOnClickListener { startPocketCalibration() }
+        }, LinearLayout.LayoutParams(-1, 46).apply { bottomMargin = 6 })
+        panelBody!!.addView(TextView(this).apply {
+            text = "خطوط اصلی"
+            setTextColor(Color.rgb(110, 195, 220))
+            textSize = 12f
+            setPadding(4, 8, 4, 3)
+        })
         tool("خط نشانه‌گیری توپ سفید", true) { guide?.showAim = it }
         tool("مسیر توپ هدف", true) { guide?.showObjectPath = it }
         tool("مسیر توپ سفید بعد از ضربه", true) { guide?.showCueAfter = it }
         tool("ادامه خط نشانه تا جلوتر", true) { guide?.showExtendedAim = it }
         tool("نمایش توپ‌ها و جیب‌ها", true) { guide?.showBalls = it }
+        panelBody!!.addView(TextView(this).apply {
+            text = "نشانگرهای برخورد و مقصد"
+            setTextColor(Color.rgb(110, 195, 220))
+            textSize = 12f
+            setPadding(4, 8, 4, 3)
+        })
         tool("علامت نقطه برخورد", true) { guide?.showCollisionMarker = it }
         tool("علامت مقصد توپ هدف", true) { guide?.showObjectDestination = it }
         tool("علامت برخورد توپ سفید با باند", true) { guide?.showCueRailMarker = it }
+        panelBody!!.addView(TextView(this).apply {
+            text = "ضربه‌های ویژه"
+            setTextColor(Color.rgb(110, 195, 220))
+            textSize = 12f
+            setPadding(4, 8, 4, 3)
+        })
         tool("راهنمای ضربه بانکی", true) { guide?.showBank = it }
         tool("راهنمای ضربه ترکیبی", true) { guide?.showCombo = it }
         val routeRow = LinearLayout(this).apply {
@@ -342,6 +369,99 @@ class OverlayService : Service() {
         })
     }
 
+    private fun startPocketCalibration() {
+        if (calibrationView != null) return
+        panel?.visibility = View.GONE
+        val labels = listOf(
+            "۱ از ۶: جیب بالا سمت چپ را لمس کن",
+            "۲ از ۶: جیب وسطِ بالا را لمس کن",
+            "۳ از ۶: جیب بالا سمت راست را لمس کن",
+            "۴ از ۶: جیب پایین سمت راست را لمس کن",
+            "۵ از ۶: جیب وسطِ پایین را لمس کن",
+            "۶ از ۶: جیب پایین سمت چپ را لمس کن"
+        )
+        val points = mutableListOf<Vec>()
+        val overlay = object : View(this) {
+            private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125, 0, 0, 0) }
+            private val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.CYAN
+                style = Paint.Style.STROKE
+                strokeWidth = 5f
+            }
+            private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(15, 25, 38) }
+            private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 25f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shade)
+                points.forEachIndexed { index, point ->
+                    canvas.drawCircle(point.x, point.y, 19f, marker)
+                    canvas.drawText("${index + 1}", point.x + 22f, point.y - 16f, textPaint)
+                }
+                val label = labels.getOrElse(points.size) { "کالیبراسیون تمام شد" }
+                canvas.drawRoundRect(18f, 34f, width - 18f, 104f, 14f, 14f, panelPaint)
+                canvas.drawText(label, 34f, 77f, textPaint)
+                canvas.drawRoundRect(width - 116f, 118f, width - 18f, 166f, 10f, 10f, panelPaint)
+                canvas.drawText("لغو", width - 86f, 150f, textPaint)
+            }
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    if (event.x > width - 130f && event.y in 105f..180f) {
+                        finishPocketCalibration(this, null)
+                        return true
+                    }
+                    if (points.size < 6) {
+                        points.add(Vec(event.rawX, event.rawY))
+                        invalidate()
+                        if (points.size == 6) postDelayed({
+                            finishPocketCalibration(this, points.toList())
+                        }, 350)
+                    }
+                }
+                return true
+            }
+        }
+        calibrationView = overlay
+        val params = WindowManager.LayoutParams(
+            -1, -1,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        wm?.addView(overlay, params)
+    }
+
+    private fun finishPocketCalibration(view: View, points: List<Vec>?) {
+        if (points != null && points.size == 6 && view.width > 0 && view.height > 0) {
+            val encoded = points.joinToString(";") {
+                "${it.x / view.width.toFloat()},${it.y / view.height.toFloat()}"
+            }
+            getSharedPreferences("pool_aim_guide", MODE_PRIVATE)
+                .edit().putString("pockets_normalized", encoded).apply()
+            guidanceText?.text = "جای شش جیب ذخیره شد؛ مسیرها دقیق‌تر محاسبه می‌شوند."
+        }
+        runCatching { wm?.removeView(view) }
+        calibrationView = null
+        panel?.visibility = View.VISIBLE
+    }
+
+    private fun loadPocketCalibration(width: Int, height: Int): List<Vec>? {
+        val raw = getSharedPreferences("pool_aim_guide", MODE_PRIVATE)
+            .getString("pockets_normalized", null) ?: return null
+        val points = raw.split(";").mapNotNull { item ->
+            val parts = item.split(",")
+            if (parts.size != 2) return@mapNotNull null
+            val x = parts[0].toFloatOrNull() ?: return@mapNotNull null
+            val y = parts[1].toFloatOrNull() ?: return@mapNotNull null
+            Vec(x * width, y * height)
+        }
+        return points.takeIf { it.size == 6 }
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun process() {
@@ -371,7 +491,7 @@ class OverlayService : Service() {
             val cue = found.firstOrNull { it.cue }
             if (cue != null) {
                 val inset = cue.r * 0.7f
-                val pockets = listOf(
+                val pockets = loadPocketCalibration(img.width, img.height) ?: listOf(
                     Vec(b.left + inset, b.top + inset),
                     Vec((b.left + b.right) / 2f, b.top + inset),
                     Vec(b.right - inset, b.top + inset),
@@ -539,6 +659,8 @@ class OverlayService : Service() {
         workerHandler = null
         runCatching { guide?.let { wm?.removeView(it) } }
         runCatching { panel?.let { wm?.removeView(it) } }
+        runCatching { calibrationView?.let { wm?.removeView(it) } }
+        calibrationView = null
         panelParams = null
         runCatching { vd?.release() }
         runCatching { reader?.close() }
