@@ -22,9 +22,7 @@ import kotlin.math.*
 import java.util.concurrent.atomic.AtomicBoolean
 import org.opencv.android.OpenCVLoader
 import org.opencv.android.Utils
-import org.opencv.core.Core
 import org.opencv.core.Mat
-import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 
 class OverlayService : Service() {
@@ -81,6 +79,7 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ))
         createPanel(type)
+        if (!openCvReady) guidanceText?.text = "موتور تشخیص تصویر بارگذاری نشد؛ خطوط محاسبه نمی‌شوند."
 
         val dm = resources.displayMetrics
         val w = dm.widthPixels
@@ -506,10 +505,11 @@ class OverlayService : Service() {
                 }
                 if (!duplicate) unique.add(candidate)
             }
-            val cueIndex = unique.indices
-                .filter { unique[it].second >= 0.64f }
-                .maxByOrNull { unique[it].second }
-            return unique.take(16).mapIndexed { index, candidate ->
+            val limited = unique.take(16)
+            val cueIndex = limited.indices
+                .filter { limited[it].second >= 0.64f }
+                .maxByOrNull { limited[it].second }
+            return limited.mapIndexed { index, candidate ->
                 if (index == cueIndex) candidate.first.copy(cue = true) else candidate.first
             }
         } finally {
