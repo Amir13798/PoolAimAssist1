@@ -191,26 +191,39 @@ class OverlayService : Service() {
             frame.recycle()
             val cue = found.firstOrNull { it.cue }
             if (cue != null) {
-                val left = found.minOfOrNull { it.p.x } ?: 0f
-                val right = found.maxOfOrNull { it.p.x } ?: img.width.toFloat()
-                val top = found.minOfOrNull { it.p.y } ?: 0f
-                val bottom = found.maxOfOrNull { it.p.y } ?: img.height.toFloat()
-                val margin = cue.r * 2
-                val b = RectF(max(0f, left - margin), max(0f, top - margin),
-                    min(img.width.toFloat(), right + margin),
-                    min(img.height.toFloat(), bottom + margin))
+                // Use the playable table region, not the min/max extents of detected balls.
+                // Ball extents shrink around the current layout and produce incorrect pocket positions.
+                val tableWidth = img.width * 0.92f
+                val tableHeight = tableWidth * 0.50f
+                val centerY = img.height * 0.52f
+                val left = (img.width - tableWidth) / 2f
+                val top = (centerY - tableHeight / 2f).coerceAtLeast(0f)
+                val b = RectF(left, top, left + tableWidth,
+                    (top + tableHeight).coerceAtMost(img.height.toFloat()))
+                val inset = cue.r * 0.7f
                 val pockets = listOf(
-                    Vec(b.left, b.top), Vec((b.left + b.right) / 2, b.top), Vec(b.right, b.top),
-                    Vec(b.right, b.bottom), Vec((b.left + b.right) / 2, b.bottom), Vec(b.left, b.bottom)
+                    Vec(b.left + inset, b.top + inset),
+                    Vec((b.left + b.right) / 2f, b.top + inset),
+                    Vec(b.right - inset, b.top + inset),
+                    Vec(b.right - inset, b.bottom - inset),
+                    Vec((b.left + b.right) / 2f, b.bottom - inset),
+                    Vec(b.left + inset, b.bottom - inset)
                 )
                 val plans = TrajectoryEngine.calculate(cue, found, pockets, b)
                 val best = plans.firstOrNull()
-                val status = if (best == null) "مسیر مناسبی پیدا نشد" else if (best.blocked) "مسیر پیشنهادی مسدود است • توپ‌ها: ${found.size}" else "مسیر آماده • توپ‌ها: ${found.size} • گزینه‌ها: ${plans.size}"
+                val status = if (best == null) "توپ سفید شناسایی شد؛ مسیر پیدا نشد" else if (best.blocked) "مسیر پیشنهادی احتمالاً مسدود است • توپ‌ها: ${found.size}" else "تحلیل تقریبی آماده • توپ‌ها: ${found.size} • گزینه‌ها: ${plans.size}"
                 guide?.post {
                     guidanceText?.text = status
                     guide?.balls = found
                     guide?.pockets = pockets
                     guide?.plans = plans
+                    guide?.invalidate()
+                }
+            } else {
+                guide?.post {
+                    guidanceText?.text = "توپ سفید شناسایی نشد؛ میز را کامل در صفحه نگه دارید"
+                    guide?.balls = found
+                    guide?.plans = emptyList()
                     guide?.invalidate()
                 }
             }
