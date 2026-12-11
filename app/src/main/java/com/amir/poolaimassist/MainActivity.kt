@@ -1,5 +1,5 @@
 package com.amir.poolaimassist
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -9,7 +9,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-class MainActivity:Activity(){
+class MainActivity:ComponentActivity(){
  private lateinit var status:TextView
  private val capture=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()){ r->
   if(r.resultCode==RESULT_OK&&r.data!=null){ val i=Intent(this,OverlayService::class.java).putExtra("code",r.resultCode).putExtra("data",r.data); startForegroundService(i); status.text="راهنما فعال شد. بازی را باز کن." }
