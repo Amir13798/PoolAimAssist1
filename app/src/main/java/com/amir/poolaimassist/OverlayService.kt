@@ -174,6 +174,7 @@ class OverlayService : Service() {
         tool("ادامه خط نشانه تا جلوتر", true) { guide?.showExtendedAim = it }
         tool("نمایش توپ‌ها و جیب‌ها", true) { guide?.showBalls = it }
         tool("راهنمای ضربه بانکی", true) { guide?.showBank = it }
+        tool("راهنمای ضربه ترکیبی", true) { guide?.showCombo = it }
         val routeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
