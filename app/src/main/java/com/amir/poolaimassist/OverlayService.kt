@@ -362,7 +362,7 @@ class OverlayService : Service() {
         val bgB = (dominant and 31) * 8
         val seen = BooleanArray(pixels.size)
         val queue = IntArray(pixels.size)
-        val balls = ArrayList<Ball>(16)
+        val candidates = ArrayList<Pair<Ball, Float>>(16)
 
         for (i in pixels.indices) {
             if (seen[i]) continue
@@ -470,17 +470,28 @@ class OverlayService : Service() {
                 max(width, height).coerceAtLeast(1)
             if (diameter in (expectedDiameter * 0.55f)..(expectedDiameter * 1.65f) &&
                 roundness >= 0.76f && fillRatio >= 0.34f && count >= 6) {
-                balls.add(
-                    Ball(
-                        Vec(x0 + (minX + maxX) * step / 2f,
-                            y0 + (minY + maxY) * step / 2f),
-                        diameter / 2f,
-                        minChannel > 205 && (maxChannel - minChannel) < 38
-                    )
+                val ball = Ball(
+                    Vec(x0 + (minX + maxX) * step / 2f,
+                        y0 + (minY + maxY) * step / 2f),
+                    diameter / 2f,
+                    false
                 )
+                // Choose one cue candidate after geometric filtering, instead
+                // of marking every bright striped ball as the cue.
+                val spread = maxChannel - minChannel
+                val whiteScore = if (minChannel > 185 && spread < 65)
+                    minChannel.toFloat() - spread * 0.9f
+                else Float.NEGATIVE_INFINITY
+                candidates.add(ball to whiteScore)
             }
         }
-        return balls.sortedByDescending { it.r }.take(20)
+        val ordered = candidates.sortedByDescending { it.first.r }.take(20)
+        val cueCandidate = ordered
+            .filter { it.second.isFinite() && it.second >= 150f }
+            .maxByOrNull { it.second }?.first
+        return ordered.map { (ball, _) ->
+            if (cueCandidate != null && ball == cueCandidate) ball.copy(cue = true) else ball
+        }
     }
 
     private fun notification(): Notification {
