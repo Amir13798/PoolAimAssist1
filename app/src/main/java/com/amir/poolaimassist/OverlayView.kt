@@ -10,6 +10,8 @@ class OverlayView(c:Context):View(c) {
  @Volatile var plans:List<PathPlan> = emptyList()
  @Volatile var balls:List<Ball> = emptyList()
  @Volatile var pockets:List<Vec> = emptyList()
+ @Volatile var selectedPlanIndex=0
+ @Volatile var lineThickness=5f
  @Volatile var showAim=true
  @Volatile var showObjectPath=true
  @Volatile var showCueAfter=true
@@ -18,7 +20,7 @@ class OverlayView(c:Context):View(c) {
  @Volatile var showExtendedAim=true
  private val p=Paint(Paint.ANTI_ALIAS_FLAG)
  private fun marker(c:Canvas,v:Vec,color:Int,label:String,r:Float=12f) {
-  p.style=Paint.Style.STROKE;p.color=color;p.strokeWidth=4f
+  p.style=Paint.Style.STROKE;p.color=color;p.strokeWidth=(lineThickness*0.75f).coerceAtLeast(2f)
   c.drawCircle(v.x,v.y,r,p);c.drawLine(v.x-r*1.6f,v.y,v.x+r*1.6f,v.y,p)
   c.drawLine(v.x,v.y-r*1.6f,v.x,v.y+r*1.6f,p)
   p.style=Paint.Style.FILL;p.textSize=25f
@@ -32,18 +34,21 @@ class OverlayView(c:Context):View(c) {
    balls.forEach{p.color=if(it.cue)Color.WHITE else Color.LTGRAY;c.drawCircle(it.p.x,it.p.y,it.r,p)}
    p.color=Color.CYAN;pockets.forEach{c.drawCircle(it.x,it.y,15f,p)}
   }
-  val best=plans.firstOrNull()?:return
+  if(plans.isEmpty())return
+  val index=selectedPlanIndex.coerceIn(0,plans.lastIndex)
+  val best=plans[index]
   if(showAim) {
-   p.style=Paint.Style.STROKE;p.color=if(best.blocked)Color.RED else Color.YELLOW;p.strokeWidth=5f
+   p.style=Paint.Style.STROKE;p.color=if(best.blocked)Color.RED else Color.YELLOW;p.strokeWidth=lineThickness
    c.drawLine(best.cueStart.x,best.cueStart.y,best.ghost.x,best.ghost.y,p)
    if(showExtendedAim) {
     val d=(best.ghost-best.cueStart).unit();val e=best.ghost+d*220f
-    p.strokeWidth=2.5f;c.drawLine(best.ghost.x,best.ghost.y,e.x,e.y,p)
+    p.strokeWidth=(lineThickness*0.55f).coerceAtLeast(2f)
+    c.drawLine(best.ghost.x,best.ghost.y,e.x,e.y,p)
    }
    marker(c,best.ghost,Color.YELLOW,"برخورد",13f)
   }
   if(showObjectPath) {
-   p.style=Paint.Style.STROKE;p.color=Color.GREEN;p.strokeWidth=5f
+   p.style=Paint.Style.STROKE;p.color=Color.GREEN;p.strokeWidth=lineThickness
    val hit=if(showBank&&best.bank)best.bankPoint else null
    if(hit!=null) {
     c.drawLine(best.objectStart.x,best.objectStart.y,hit.x,hit.y,p)
@@ -53,14 +58,14 @@ class OverlayView(c:Context):View(c) {
    marker(c,best.pocket,Color.GREEN,"هدف جیب",14f)
   }
   if(showCueAfter) {
-   p.style=Paint.Style.STROKE;p.color=Color.MAGENTA;p.strokeWidth=4f
+   p.style=Paint.Style.STROKE;p.color=Color.MAGENTA;p.strokeWidth=lineThickness*0.85f
    c.drawLine(best.ghost.x,best.ghost.y,best.cueAfter.x,best.cueAfter.y,p)
    c.drawLine(best.cueAfter.x,best.cueAfter.y,best.cueEnd.x,best.cueEnd.y,p)
-   marker(c,best.cueEnd,Color.MAGENTA,"مسیر سفید",14f)
+   marker(c,best.cueEnd,Color.MAGENTA,"پایان تقریبی سفید",14f)
   }
-  p.style=Paint.Style.FILL;p.color=Color.WHITE;p.textSize=26f
+  p.style=Paint.Style.FILL;p.color=Color.WHITE;p.textSize=25f
   val kind=if(best.bank)"بانکی" else "مستقیم"
   val state=if(best.blocked)" • مانع احتمالی" else " • مسیر باز"
-  c.drawText("زاویه برش: ${best.cutAngle.roundToInt()}° • $kind$state",18f,(height-28f).coerceAtLeast(32f),p)
+  c.drawText("مسیر ${index+1}/${plans.size} • زاویه برش: ${best.cutAngle.roundToInt()}° • $kind$state",18f,(height-28f).coerceAtLeast(32f),p)
  }
 }
