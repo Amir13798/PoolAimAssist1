@@ -7,6 +7,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.amir.poolaimassist"
+        ndk { abiFilters += listOf("arm64-v8a") }
         minSdk = 26
         targetSdk = 34
         versionCode = 3
