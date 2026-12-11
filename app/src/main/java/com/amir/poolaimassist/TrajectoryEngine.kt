@@ -1,61 +1,77 @@
 package com.amir.poolaimassist
+import android.graphics.RectF
 import kotlin.math.*
+
 object TrajectoryEngine {
  private fun dot(a:Vec,b:Vec)=a.x*b.x+a.y*b.y
  private fun distPointSegment(p:Vec,a:Vec,b:Vec):Float {
   val ab=b-a; val d=dot(ab,ab); if(d<0.001f)return (p-a).len()
   val t=(dot(p-a,ab)/d).coerceIn(0f,1f); return (p-(a+ab*t)).len()
  }
- private fun blocked(a:Vec,b:Vec,balls:List<Ball>,skip:Ball,r:Float)=balls.any { it!==skip && distPointSegment(it.p,a,b)<r*1.9f }
- private fun bouncePath(start:Vec,dir:Vec,bounds:android.graphics.RectF):List<Vec> {
-  var p=start; var d=dir.unit(); val out=mutableListOf(start)
-  repeat(2) {
-   var t=Float.POSITIVE_INFINITY; var hit:Vec?=null
-   if(d.x>0){val q=(bounds.right-p.x)/d.x;if(q>1)t=q; }
-   else if(d.x<0){val q=(bounds.left-p.x)/d.x;if(q>1&&q<t)t=q}
-   if(d.y>0){val q=(bounds.bottom-p.y)/d.y;if(q>1&&q<t)t=q}
-   else if(d.y<0){val q=(bounds.top-p.y)/d.y;if(q>1&&q<t)t=q}
-   if(!t.isFinite()||t>3000f)return@repeat
-   hit=p+d*t; out.add(hit!!)
-   d=if(abs(hit!!.x-bounds.left)<2||abs(hit!!.x-bounds.right)<2) Vec(-d.x,d.y) else Vec(d.x,-d.y)
-   p=hit!!+d*2f
+ // Exclude both balls participating in this shot. Previously the cue ball
+ // accidentally blocked its own cue-to-ghost line.
+ private fun blocked(a:Vec,b:Vec,balls:List<Ball>,cue:Ball,target:Ball,r:Float):Boolean =
+  balls.any { it!==cue && it!==target && distPointSegment(it.p,a,b)<r+it.r*0.88f }
+ private fun angle(a:Vec,b:Vec)=acos(dot(a.unit(),b.unit()).coerceIn(-1f,1f))*180f/PI.toFloat()
+ private fun railHit(from:Vec,to:Vec,rail:Int,b:RectF):Vec? {
+  val d=to-from
+  if(rail<2) {
+   val x=if(rail==0)b.left else b.right
+   if(abs(d.x)<0.001f)return null
+   val t=(x-from.x)/d.x
+   if(t<=0f||t>=1f)return null
+   val y=from.y+d.y*t
+   return if(y in b.top..b.bottom) Vec(x,y) else null
   }
-  return out
+  val y=if(rail==2)b.top else b.bottom
+  if(abs(d.y)<0.001f)return null
+  val t=(y-from.y)/d.y
+  if(t<=0f||t>=1f)return null
+  val x=from.x+d.x*t
+  return if(x in b.left..b.right) Vec(x,y) else null
  }
- fun calculate(cue:Ball,balls:List<Ball>,pockets:List<Vec>,bounds:android.graphics.RectF):List<PathPlan> {
-  val targets=balls.filter{!it.cue}; val all=balls
-  val result=mutableListOf<PathPlan>(); val dia=cue.r*2f
-  for(obj in targets) for(pocket in pockets) {
-   val dir=(pocket-obj.p).unit(); if(dir.len()<.9f)continue
-   val ghost=obj.p-dir*dia; val aim=(ghost-cue.p).unit()
-   if(aim.len()<.9f)continue
-   val cut=acos(dot(aim,dir).coerceIn(-1f,1f))*180f/PI.toFloat()
-   if(cut>82f)continue
-   val cueBlocked=blocked(cue.p,ghost,all,obj,cue.r)
-   val objBlocked=blocked(obj.p,pocket,all,obj,cue.r)
-   val cueVelocity=aim
-   val objectVelocity=dir
-   // Equal-mass, no-spin approximation: cue retains the component perpendicular to impact normal.
-   val normal=dir
-   val cueResidual=(cueVelocity-normal*dot(cueVelocity,normal)).unit()
-   val after=ghost+cueResidual*dia*1.6f
-   val cueEnd=(after+cueResidual*260f)
-   val bank=false
-   result.add(PathPlan(cue.p,ghost,obj.p,pocket,after,cueEnd,cueBlocked||objBlocked,bank,cut+(if(cueBlocked||objBlocked)1000 else 0)))
+ fun calculate(cue:Ball,balls:List<Ball>,pockets:List<Vec>,bounds:RectF):List<PathPlan> {
+  val targets=balls.filter{!it.cue && it!==cue}
+  if(targets.isEmpty()||pockets.isEmpty())return emptyList()
+  val result=mutableListOf<PathPlan>()
+  val diameter=cue.r*2f
+  val diagonal=hypot(bounds.width(),bounds.height()).coerceAtLeast(1f)
+  for(target in targets) for(pocket in pockets) {
+   val dir=(pocket-target.p).unit(); if(dir.len()<0.9f)continue
+   val ghost=target.p-dir*diameter
+   val aim=(ghost-cue.p).unit(); if(aim.len()<0.9f)continue
+   val cut=angle(aim,dir); if(cut>88f)continue
+   val blocked=blocked(cue.p,ghost,balls,cue,target,cue.r) ||
+    blocked(target.p,pocket,balls,cue,target,cue.r)
+   val residual=(aim-dir*dot(aim,dir)).unit()
+   val after=ghost+residual*diameter*1.5f
+   val end=after+residual*(diagonal*0.30f)
+   val score=cut+(target.p-pocket).len()/diagonal*7f+(if(blocked)10000f else 0f)
+   result.add(PathPlan(cue.p,ghost,target.p,pocket,after,end,blocked,false,score,cut,null))
   }
-  // Add a reflected-pocket bank-shot candidate for each cushion: reflect pocket over each rail.
-  val reflected=listOf(Vec(2*bounds.left-pockets.first().x,pockets.first().y),Vec(2*bounds.right-pockets.first().x,pockets.first().y),
-   Vec(pockets.first().x,2*bounds.top-pockets.first().y),Vec(pockets.first().x,2*bounds.bottom-pockets.first().y))
-  for(obj in targets) for(rp in reflected) {
-   val d=(rp-obj.p).unit(); if(d.len()<.9f)continue
-   val ghost=obj.p-d*dia; val aim=(ghost-cue.p).unit()
-   if(aim.len()<.9f)continue
-   val cut=acos(dot(aim,d).coerceIn(-1f,1f))*180f/PI.toFloat()
-   if(cut<70f)continue
-   val hit=if(abs(rp.x-bounds.left)<abs(rp.x-bounds.right)&&abs(rp.x-bounds.left)<abs(rp.y-bounds.top)&&abs(rp.x-bounds.left)<abs(rp.y-bounds.bottom)) Vec(bounds.left,obj.p.y) else if(abs(rp.x-bounds.right)<abs(rp.y-bounds.top)&&abs(rp.x-bounds.right)<abs(rp.y-bounds.bottom)) Vec(bounds.right,obj.p.y) else if(abs(rp.y-bounds.top)<abs(rp.y-bounds.bottom)) Vec(obj.p.x,bounds.top) else Vec(obj.p.x,bounds.bottom)
-   val isBlocked=blocked(cue.p,ghost,all,obj,cue.r)||blocked(obj.p,hit,all,obj,cue.r)||blocked(hit,pockets.first(),all,obj,cue.r)
-   result.add(PathPlan(cue.p,ghost,obj.p,pockets.first(),ghost,ghost+aim*180f,isBlocked,true,cut+30f+(if(isBlocked)1000 else 0)))
+  // Bank shots are generated by mirroring every pocket across each of the
+  // four rails, then calculating the exact geometric cushion intersection.
+  for(target in targets) for(pocket in pockets) for(rail in 0..3) {
+   val mirror=when(rail) {
+    0->Vec(2f*bounds.left-pocket.x,pocket.y)
+    1->Vec(2f*bounds.right-pocket.x,pocket.y)
+    2->Vec(pocket.x,2f*bounds.top-pocket.y)
+    else->Vec(pocket.x,2f*bounds.bottom-pocket.y)
+   }
+   val hit=railHit(target.p,mirror,rail,bounds)?:continue
+   val dir=(hit-target.p).unit(); if(dir.len()<0.9f)continue
+   val aim=(target.p-dir*diameter-cue.p).unit(); if(aim.len()<0.9f)continue
+   val cut=angle(aim,dir); if(cut>88f)continue
+   val blocked=blocked(cue.p,target.p-dir*diameter,balls,cue,target,cue.r) ||
+    blocked(target.p,hit,balls,cue,target,cue.r) ||
+    blocked(hit,pocket,balls,cue,target,cue.r)
+   val residual=(aim-dir*dot(aim,dir)).unit()
+   val after=target.p-dir*diameter+residual*diameter*1.5f
+   val end=after+residual*(diagonal*0.30f)
+   val length=(target.p-hit).len()+(hit-pocket).len()
+   val score=cut+length/diagonal*9f+24f+(if(blocked)10000f else 0f)
+   result.add(PathPlan(cue.p,target.p-dir*diameter,target.p,pocket,after,end,blocked,true,score,cut,hit))
   }
-  return result.sortedBy{it.score}.take(12)
+  return result.sortedBy{it.score}.take(16)
  }
 }
