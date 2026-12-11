@@ -358,17 +358,37 @@ class OverlayService : Service() {
                 val rightIndex = if (px + 1 < cols) current + 1 else -1
                 val upIndex = if (py > 0) current - cols else -1
                 val downIndex = if (py + 1 < rows) current + cols else -1
-                val neighbors = intArrayOf(leftIndex, rightIndex, upIndex, downIndex)
-                for (next in neighbors) {
-                    if (next < 0 || seen[next]) continue
-                    seen[next] = true
-                    val nc = pixels[next]
+                if (leftIndex >= 0 && !seen[leftIndex]) {
+                    seen[leftIndex] = true
+                    val nc = pixels[leftIndex]
                     val nr = (nc shr 16 and 255) - bgR
                     val ng = (nc shr 8 and 255) - bgG
                     val nb = (nc and 255) - bgB
-                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) {
-                        queue[tail++] = next
-                    }
+                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) queue[tail++] = leftIndex
+                }
+                if (rightIndex >= 0 && !seen[rightIndex]) {
+                    seen[rightIndex] = true
+                    val nc = pixels[rightIndex]
+                    val nr = (nc shr 16 and 255) - bgR
+                    val ng = (nc shr 8 and 255) - bgG
+                    val nb = (nc and 255) - bgB
+                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) queue[tail++] = rightIndex
+                }
+                if (upIndex >= 0 && !seen[upIndex]) {
+                    seen[upIndex] = true
+                    val nc = pixels[upIndex]
+                    val nr = (nc shr 16 and 255) - bgR
+                    val ng = (nc shr 8 and 255) - bgG
+                    val nb = (nc and 255) - bgB
+                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) queue[tail++] = upIndex
+                }
+                if (downIndex >= 0 && !seen[downIndex]) {
+                    seen[downIndex] = true
+                    val nc = pixels[downIndex]
+                    val nr = (nc shr 16 and 255) - bgR
+                    val ng = (nc shr 8 and 255) - bgG
+                    val nb = (nc and 255) - bgB
+                    if (sqrt((nr * nr + ng * ng + nb * nb).toFloat()) >= 65f) queue[tail++] = downIndex
                 }
             }
 
