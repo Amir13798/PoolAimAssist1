@@ -86,6 +86,35 @@ object TrajectoryEngine {
    val score=cut+length/diagonal*9f+24f+(if(blocked)10000f else 0f)
    result.add(PathPlan(cue.p,target.p-dir*diameter,target.p,pocket,after,end,blocked,true,score,cut,hit))
   }
+  // Simple two-object combination candidates: the first object ball
+  // contacts a second object ball, which is then sent toward a pocket.
+  for(first in targets) for(second in targets) {
+   if(first===second)continue
+   for(pocket in pockets) {
+    val secondDir=(pocket-second.p).unit()
+    if(secondDir.len()<0.9f)continue
+    val comboContact=second.p-secondDir*diameter
+    val firstDir=(comboContact-first.p).unit()
+    if(firstDir.len()<0.9f)continue
+    val ghost=first.p-firstDir*diameter
+    val aim=(ghost-cue.p).unit()
+    if(aim.len()<0.9f)continue
+    val cut=angle(aim,firstDir)
+    if(cut>78f)continue
+    val firstBlocked=balls.any {
+     it!==cue && it!==first && it!==second &&
+      (distPointSegment(it.p,cue.p,ghost)<cue.r+it.r*0.88f ||
+       distPointSegment(it.p,first.p,comboContact)<cue.r+it.r*0.88f ||
+       distPointSegment(it.p,second.p,pocket)<cue.r+it.r*0.88f)
+    }
+    val residual=(aim-firstDir*(2f*dot(aim,firstDir))).unit()
+    val after=ghost+residual*diameter*0.8f
+    val end=cueRayEnd(after,residual,bounds,cue.r)
+    val length=(cue.p-ghost).len()+(first.p-comboContact).len()+(second.p-pocket).len()
+    val score=cut+length/diagonal*8f+38f+(if(firstBlocked)10000f else 0f)
+    result.add(PathPlan(cue.p,ghost,first.p,pocket,after,end,firstBlocked,false,score,cut,null,comboContact,second.p))
+   }
+  }
   return result.sortedBy{it.score}.take(16)
  }
 }
