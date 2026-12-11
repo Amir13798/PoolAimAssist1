@@ -4,6 +4,7 @@ import android.app.*
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.pm.ServiceInfo
 import android.content.Intent
 import android.graphics.*
 import android.hardware.display.DisplayManager
@@ -38,7 +39,11 @@ class OverlayService : Service() {
     override fun onBind(i: Intent?) = null
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
-        startForeground(7, notification())
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(7, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(7, notification())
+        }
         val code = i?.getIntExtra("code", -1) ?: -1
         @Suppress("DEPRECATION")
         val data = i?.getParcelableExtra<Intent>("data") ?: return START_NOT_STICKY
