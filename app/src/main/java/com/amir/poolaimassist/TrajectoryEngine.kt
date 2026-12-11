@@ -27,22 +27,22 @@ object TrajectoryEngine {
   if(d.y< -0.0001f) best=min(best,(top-from.y)/d.y)
   return if(best.isFinite() && best>0f) from+d*best else from
  }
- private fun railHit(from:Vec,to:Vec,rail:Int,b:RectF):Vec? {
+ private fun railHit(from:Vec,to:Vec,rail:Int,b:RectF,radius:Float):Vec? {
   val d=to-from
   if(rail<2) {
-   val x=if(rail==0)b.left else b.right
+   val x=if(rail==0)b.left+radius else b.right-radius
    if(abs(d.x)<0.001f)return null
    val t=(x-from.x)/d.x
    if(t<=0f||t>=1f)return null
    val y=from.y+d.y*t
-   return if(y in b.top..b.bottom) Vec(x,y) else null
+   return if(y in (b.top+radius)..(b.bottom-radius)) Vec(x,y) else null
   }
-  val y=if(rail==2)b.top else b.bottom
+  val y=if(rail==2)b.top+radius else b.bottom-radius
   if(abs(d.y)<0.001f)return null
   val t=(y-from.y)/d.y
   if(t<=0f||t>=1f)return null
   val x=from.x+d.x*t
-  return if(x in b.left..b.right) Vec(x,y) else null
+  return if(x in (b.left+radius)..(b.right-radius)) Vec(x,y) else null
  }
  fun calculate(cue:Ball,balls:List<Ball>,pockets:List<Vec>,bounds:RectF):List<PathPlan> {
   val targets=balls.filter{!it.cue && it!==cue}
@@ -69,12 +69,12 @@ object TrajectoryEngine {
   // four rails, then calculating the exact geometric cushion intersection.
   for(target in targets) for(pocket in pockets) for(rail in 0..3) {
    val mirror=when(rail) {
-    0->Vec(2f*bounds.left-pocket.x,pocket.y)
-    1->Vec(2f*bounds.right-pocket.x,pocket.y)
-    2->Vec(pocket.x,2f*bounds.top-pocket.y)
-    else->Vec(pocket.x,2f*bounds.bottom-pocket.y)
+    0->Vec(2f*(bounds.left+target.r)-pocket.x,pocket.y)
+    1->Vec(2f*(bounds.right-target.r)-pocket.x,pocket.y)
+    2->Vec(pocket.x,2f*(bounds.top+target.r)-pocket.y)
+    else->Vec(pocket.x,2f*(bounds.bottom-target.r)-pocket.y)
    }
-   val hit=railHit(target.p,mirror,rail,bounds)?:continue
+   val hit=railHit(target.p,mirror,rail,bounds,target.r)?:continue
    val contactDistance=cue.r+target.r
    val dir=(hit-target.p).unit(); if(dir.len()<0.9f)continue
    val ghost=target.p-dir*contactDistance
