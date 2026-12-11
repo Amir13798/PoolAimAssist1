@@ -9,19 +9,45 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+
 class MainActivity:ComponentActivity(){
  private lateinit var status:TextView
- private val capture=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()){ r->
-  if(r.resultCode==RESULT_OK&&r.data!=null){ val i=Intent(this,OverlayService::class.java).putExtra("code",r.resultCode).putExtra("data",r.data); startForegroundService(i); status.text="راهنما فعال شد. بازی را باز کن." }
-  else status.text="اجازه ضبط صفحه داده نشد."
+ private val gamePackage = "com.miniclip.eightballpool"
+
+ private fun openGame(){
+  val launch = packageManager.getLaunchIntentForPackage(gamePackage)
+  if(launch != null){
+   launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+   startActivity(launch)
+   status.text = "راهنما فعال است؛ بازی 8 Ball Pool باز شد."
+  } else {
+   status.text = "بازی 8 Ball Pool نصب نیست؛ صفحه نصب باز می‌شود."
+   startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$gamePackage")))
+  }
  }
+
+ private val capture=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()){ r->
+  if(r.resultCode==RESULT_OK&&r.data!=null){
+   val i=Intent(this,OverlayService::class.java).putExtra("code",r.resultCode).putExtra("data",r.data)
+   startForegroundService(i)
+   openGame()
+  } else status.text="اجازه ضبط صفحه داده نشد؛ برای نمایش راهنما باید اجازه را تأیید کنی."
+ }
+
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   val box=LinearLayout(this).apply{orientation=1;setPadding(32,48,32,32)}
-  status=TextView(this).apply{text="۱) اجازه نمایش روی برنامه‌های دیگر را بده.\n۲) شروع را بزن و اجازه ضبط صفحه را تأیید کن.\n۳) بازی را باز کن.\nنکته: پیش‌بینی مسیر تقریبی است."}
+  status=TextView(this).apply{text="۱) اجازه نمایش روی برنامه‌های دیگر را فعال کن.\n۲) دکمه شروع را بزن و اجازه ضبط صفحه را تأیید کن.\n۳) برنامه راهنما بازی 8 Ball Pool را خودکار باز می‌کند.\nنکته: پیش‌بینی مسیرها تقریبی است."}
   box.addView(status)
   box.addView(Button(this).apply{text="اجازه نمایش روی برنامه‌ها";setOnClickListener{if(!Settings.canDrawOverlays(this@MainActivity))startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))}})
-  box.addView(Button(this).apply{text="شروع راهنما";setOnClickListener{if(!Settings.canDrawOverlays(this@MainActivity)){status.text="اول اجازه نمایش روی برنامه‌ها را فعال کن."}else{val m=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager;capture.launch(m.createScreenCaptureIntent())}}})
-  box.addView(Button(this).apply{text="توقف راهنما";setOnClickListener{stopService(Intent(this@MainActivity,OverlayService::class.java));status.text="متوقف شد."}})
+  box.addView(Button(this).apply{text="شروع و ورود به بازی";setOnClickListener{
+   if(!Settings.canDrawOverlays(this@MainActivity)){
+    status.text="اول اجازه نمایش روی برنامه‌های دیگر را فعال کن."
+   } else {
+    val m=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+    capture.launch(m.createScreenCaptureIntent())
+   }
+  }})
+  box.addView(Button(this).apply{text="توقف راهنما";setOnClickListener{stopService(Intent(this@MainActivity,OverlayService::class.java));status.text="راهنما متوقف شد."}})
   setContentView(box,ViewGroup.LayoutParams(-1,-1))
  }
 }
