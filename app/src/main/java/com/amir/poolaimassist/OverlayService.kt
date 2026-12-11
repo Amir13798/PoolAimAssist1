@@ -67,8 +67,14 @@ class OverlayService : Service() {
         )
         handler.post(object : Runnable {
             override fun run() {
-                process()
-                handler.postDelayed(this, 500)
+                val visible = isGameForeground()
+                if (visible != gameVisible) {
+                    gameVisible = visible
+                    guide?.visibility = if (visible) View.VISIBLE else View.GONE
+                    panel?.visibility = if (visible) View.VISIBLE else View.GONE
+                }
+                if (visible) process()
+                handler.postDelayed(this, 350)
             }
         })
         return START_NOT_STICKY
@@ -76,20 +82,29 @@ class OverlayService : Service() {
 
     private fun isGameForeground(): Boolean {
         val usage = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val end = System.currentTimeMillis()
-        val events = usage.queryEvents(end - 10_000L, end)
+        val now = System.currentTimeMillis()
+        val events = usage.queryEvents(now - 30_000L, now)
         val event = UsageEvents.Event()
-        var sawEvent = false
+        var latestPackage: String? = lastForegroundPackage
+        var latestTime = 0L
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
-                foregroundPackage = event.packageName
-            } else if (event.eventType == UsageEvents.Event.ACTIVITY_PAUSED &&
-                foregroundPackage == event.packageName) {
-                foregroundPackage = null
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                if (event.timeStamp >= latestTime) {
+                    latestTime = event.timeStamp
+                    latestPackage = event.packageName
+                }
+            } else if (event.eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
+                event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND) {
+                if (event.timeStamp >= latestTime) {
+                    latestTime = event.timeStamp
+                    latestPackage = null
+                }
             }
         }
-        // Keep the last known app when no new lifecycle event occurred in this poll.\n        return lastForegroundPackage == "com.miniclip.eightballpool"
+        if (latestTime > 0L) lastForegroundPackage = latestPackage
+        return lastForegroundPackage == "com.miniclip.eightballpool"
     }
 
     private fun createPanel(type: Int) {
