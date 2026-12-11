@@ -24,7 +24,7 @@ class OverlayService : Service() {
     private var wm: WindowManager? = null
     private var panel: LinearLayout? = null
     private var panelBody: LinearLayout? = null
-    private var guidanceText: TextView? = null\n    private var guidanceText: TextView? = null
+    private var guidanceText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onBind(i: Intent?) = null
