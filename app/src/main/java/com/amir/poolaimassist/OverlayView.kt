@@ -12,6 +12,7 @@ class OverlayView(c:Context):View(c) {
  @Volatile var pockets:List<Vec> = emptyList()
  @Volatile var selectedPlanIndex=0
  @Volatile var lineThickness=5f
+ @Volatile var showAllPaths=true
  @Volatile var showAim=true
  @Volatile var showObjectPath=true
  @Volatile var showCueAfter=true
@@ -40,6 +41,7 @@ class OverlayView(c:Context):View(c) {
    balls.forEach{p.color=if(it.cue)Color.WHITE else Color.LTGRAY;c.drawCircle(it.p.x,it.p.y,it.r,p)}
    p.color=Color.CYAN;pockets.forEach{c.drawCircle(it.x,it.y,15f,p)}
   }
+  if(!showAllPaths)return
   val options=visiblePlans
   if(options.isEmpty())return
   val index=selectedPlanIndex.coerceIn(0,options.lastIndex)
