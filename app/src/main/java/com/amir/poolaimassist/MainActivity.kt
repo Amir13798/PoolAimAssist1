@@ -5,6 +5,9 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.app.AppOpsManager
+import android.content.Context
+import android.os.Process
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -13,6 +16,11 @@ import android.widget.TextView
 class MainActivity:ComponentActivity(){
  private lateinit var status:TextView
  private val gamePackage = "com.miniclip.eightballpool"
+
+ private fun hasUsageAccess():Boolean {
+  val appOps=getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+  return appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)==AppOpsManager.MODE_ALLOWED
+ }
 
  private fun openGame(){
   val launch = packageManager.getLaunchIntentForPackage(gamePackage)
@@ -36,7 +44,7 @@ class MainActivity:ComponentActivity(){
 
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   val box=LinearLayout(this).apply{orientation=1;setPadding(32,48,32,32)}
-  status=TextView(this).apply{text="۱) اجازه نمایش روی برنامه‌های دیگر را فعال کن.\n۲) دکمه شروع را بزن و اجازه ضبط صفحه را تأیید کن.\n۳) برنامه راهنما بازی 8 Ball Pool را خودکار باز می‌کند.\nنکته: پیش‌بینی مسیرها تقریبی است."}
+  status=TextView(this).apply{text="۱) اجازه نمایش روی برنامه‌های دیگر را فعال کن.\n۲) اجازه دسترسی به آمار استفاده را فعال کن تا راهنما فقط داخل 8 Ball Pool دیده شود.\n۳) شروع را بزن و اجازه ضبط صفحه را تأیید کن.\nنکته: پیش‌بینی مسیرها تقریبی است."}
   box.addView(status)
   box.addView(Button(this).apply{text="اجازه نمایش روی برنامه‌ها";setOnClickListener{if(!Settings.canDrawOverlays(this@MainActivity))startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))}})
   box.addView(Button(this).apply{text="شروع و ورود به بازی";setOnClickListener{
