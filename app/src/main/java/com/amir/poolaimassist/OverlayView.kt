@@ -52,17 +52,27 @@ class OverlayView(c:Context):View(c) {
    p.style=Paint.Style.STROKE;p.color=Color.GREEN;p.strokeWidth=lineThickness
    val combo=best.comboPoint
    val comboTarget=best.comboTarget
-   val hit=if(showBank&&best.bank)best.bankPoint else null
-   if(showCombo && combo!=null && comboTarget!=null) {
-    c.drawLine(best.objectStart.x,best.objectStart.y,combo.x,combo.y,p)
-    c.drawLine(comboTarget.x,comboTarget.y,best.pocket.x,best.pocket.y,p)
-    marker(c,combo,Color.CYAN,"برخورد ترکیبی",11f)
-   } else if(hit!=null) {
-    c.drawLine(best.objectStart.x,best.objectStart.y,hit.x,hit.y,p)
-    c.drawLine(hit.x,hit.y,best.pocket.x,best.pocket.y,p)
-    marker(c,hit,Color.CYAN,"برخورد به باند",11f)
-   } else c.drawLine(best.objectStart.x,best.objectStart.y,best.pocket.x,best.pocket.y,p)
-   marker(c,best.pocket,Color.GREEN,"هدف جیب",14f)
+   when {
+    combo!=null && comboTarget!=null -> if(showCombo) {
+     c.drawLine(best.objectStart.x,best.objectStart.y,combo.x,combo.y,p)
+     c.drawLine(comboTarget.x,comboTarget.y,best.pocket.x,best.pocket.y,p)
+     marker(c,combo,Color.CYAN,"برخورد ترکیبی",11f)
+     marker(c,best.pocket,Color.GREEN,"هدف جیب",14f)
+    }
+    best.bank -> if(showBank) {
+     val hit=best.bankPoint
+     if(hit!=null) {
+      c.drawLine(best.objectStart.x,best.objectStart.y,hit.x,hit.y,p)
+      c.drawLine(hit.x,hit.y,best.pocket.x,best.pocket.y,p)
+      marker(c,hit,Color.CYAN,"برخورد به باند",11f)
+      marker(c,best.pocket,Color.GREEN,"هدف جیب",14f)
+     }
+    }
+    else -> {
+     c.drawLine(best.objectStart.x,best.objectStart.y,best.pocket.x,best.pocket.y,p)
+     marker(c,best.pocket,Color.GREEN,"هدف جیب",14f)
+    }
+   }
   }
   if(showCueAfter) {
    p.style=Paint.Style.STROKE;p.color=Color.MAGENTA;p.strokeWidth=lineThickness*0.85f
