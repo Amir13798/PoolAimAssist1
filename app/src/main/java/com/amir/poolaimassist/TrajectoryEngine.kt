@@ -113,7 +113,8 @@ object TrajectoryEngine {
        distPointSegment(obstacle.p,first.p,comboContact)<first.r+obstacle.r*0.88f ||
        distPointSegment(obstacle.p,second.p,pocket)<second.r+obstacle.r*0.88f)
     }
-    val residual=(aim-firstDir*(2f*dot(aim,firstDir))).unit()
+    // The cue ball retains the tangential component after striking the first ball.
+    val residual=(aim-firstDir*dot(aim,firstDir)).unit()
     val after=ghost+residual*cue.r*1.6f
     val end=cueRayEnd(after,residual,bounds,cue.r)
     val length=(cue.p-ghost).len()+(first.p-comboContact).len()+(second.p-pocket).len()
