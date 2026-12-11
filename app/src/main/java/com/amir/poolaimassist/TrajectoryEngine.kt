@@ -57,7 +57,9 @@ object TrajectoryEngine {
    val cut=angle(aim,dir); if(cut>88f)continue
    val blocked=blocked(cue.p,ghost,balls,cue,target,cue.r) ||
     blocked(target.p,pocket,balls,cue,target,cue.r)
-   val residual=(aim-dir*(2f*dot(aim,dir))).unit()
+   // Equal-mass sphere collision: the cue ball keeps only the
+   // tangential component of its incoming velocity after impact.
+   val residual=(aim-dir*dot(aim,dir)).unit()
    val after=ghost+residual*cue.r*1.6f
    val end=cueRayEnd(after,residual,bounds,cue.r)
    val score=cut*1.2f+(target.p-pocket).len()/diagonal*7f+(if(blocked)10000f else 0f)
@@ -81,7 +83,9 @@ object TrajectoryEngine {
    val blocked=blocked(cue.p,ghost,balls,cue,target,cue.r) ||
     blocked(target.p,hit,balls,cue,target,cue.r) ||
     blocked(hit,pocket,balls,cue,target,cue.r)
-   val residual=(aim-dir*(2f*dot(aim,dir))).unit()
+   // Equal-mass sphere collision: the cue ball keeps only the
+   // tangential component of its incoming velocity after impact.
+   val residual=(aim-dir*dot(aim,dir)).unit()
    val after=ghost+residual*cue.r*1.6f
    val end=cueRayEnd(after,residual,bounds,cue.r)
    val length=(target.p-hit).len()+(hit-pocket).len()
