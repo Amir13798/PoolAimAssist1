@@ -588,7 +588,7 @@ class OverlayService : Service() {
             } else {
                 rgba.copyTo(small)
             }
-            Imgproc.cvtColor(small, hsv, Imgproc.COLOR_RGBA2HSV)
+            Imgproc.cvtColor(small, hsv, Imgproc.COLOR_RGB2HSV)
             Imgproc.cvtColor(small, gray, Imgproc.COLOR_RGBA2GRAY)
             Imgproc.medianBlur(gray, gray, 5)
 
