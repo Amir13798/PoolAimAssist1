@@ -160,13 +160,13 @@ class OverlayService : Service() {
                 setOnClickListener { action() }
             }
         }
-        lateinit var collapseButton: Button
+        var collapseButton: Button? = null
         collapseButton = headerButton("−") {
             panelCollapsed = !panelCollapsed
             panelBody?.visibility = if (panelCollapsed) View.GONE else View.VISIBLE
             panelScroll?.visibility = if (panelCollapsed) View.GONE else View.VISIBLE
             headerTitle.text = if (panelCollapsed) "🎱 راهنما" else "POOL AIM"
-            collapseButton.text = if (panelCollapsed) "باز" else "−"
+            collapseButton?.text = if (panelCollapsed) "باز" else "−"
             panelParams?.let { lp ->
                 lp.width = if (panelCollapsed) dp(160) else if (panelLarge) dp(290) else dp(240)
                 wm?.updateViewLayout(panel, lp)
@@ -183,7 +183,7 @@ class OverlayService : Service() {
             }
         }
         val closeButton = headerButton("×") { stopSelf() }
-        header.addView(collapseButton)
+        header.addView(collapseButton!!)
         header.addView(sizeButton)
         header.addView(closeButton)
         panelScroll = ScrollView(this).apply {
