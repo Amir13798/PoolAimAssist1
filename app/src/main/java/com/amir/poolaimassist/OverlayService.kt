@@ -415,7 +415,7 @@ class OverlayService : Service() {
                         return true
                     }
                     if (points.size < 6) {
-                        points.add(Vec(event.rawX, event.rawY))
+                        points.add(Vec(event.x, event.y))
                         invalidate()
                         if (points.size == 6) postDelayed({
                             finishPocketCalibration(this, points.toList())
@@ -490,9 +490,8 @@ class OverlayService : Service() {
             val top = (centerY - tableHeight / 2f).coerceAtLeast(0f)
             val b = RectF(left, top, left + tableWidth,
                 (top + tableHeight).coerceAtMost(img.height.toFloat()))
-            val detected = detect(frame, b)
+            val detected = try { detect(frame, b) } finally { frame.recycle() }
             val found = stabilizeBalls(detected)
-            frame.recycle()
             val cue = found.firstOrNull { it.cue }
             if (cue != null) {
                 val inset = cue.r * 0.7f
@@ -578,11 +577,12 @@ class OverlayService : Service() {
         val circles = Mat()
         val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, org.opencv.core.Size(5.0, 5.0))
         val contours = ArrayList<org.opencv.core.MatOfPoint>()
+        val hierarchy = Mat()
         try {
             Utils.bitmapToMat(crop, rgba)
             // Bound CPU cost on mid-range phones: vision runs on a normalized,
             // at-most-1200px-wide copy; final coordinates are mapped back to screen pixels.
-            val scale = min(1.0, 1200.0 / max(rgba.cols(), rgba.rows()).toDouble())
+            val scale = min(1.0, 900.0 / max(rgba.cols(), rgba.rows()).toDouble())
             if (scale < 0.999) {
                 Imgproc.resize(rgba, small, org.opencv.core.Size(), scale, scale, Imgproc.INTER_AREA)
             } else {
@@ -625,27 +625,32 @@ class OverlayService : Service() {
             )
             Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_CLOSE, kernel)
             Imgproc.findContours(
-                mask, contours, org.opencv.core.Mat(),
+                mask, contours, hierarchy,
                 Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE
             )
             for (contour in contours) {
                 val area = Imgproc.contourArea(contour)
                 if (area < expectedRadius * expectedRadius * 1.4 ||
                     area > expectedRadius * expectedRadius * 18.0) continue
-                val perimeter = Imgproc.arcLength(org.opencv.core.MatOfPoint2f(*contour.toArray()), true)
-                if (perimeter <= 0.0) continue
-                val circularity = 4.0 * Math.PI * area / (perimeter * perimeter)
-                if (circularity < 0.48) continue
-                val center = org.opencv.core.Point()
-                val radius = FloatArray(1)
-                Imgproc.minEnclosingCircle(org.opencv.core.MatOfPoint2f(*contour.toArray()), center, radius)
-                if (radius[0] < minRadius || radius[0] > maxRadius) continue
-                candidates.add(
-                    Ball(
-                        Vec((center.x / scale + x0).toFloat(), (center.y / scale + y0).toFloat()),
-                        (radius[0] / scale).toFloat(), false
-                    ) to 0f
-                )
+                val contour2f = org.opencv.core.MatOfPoint2f(*contour.toArray())
+                try {
+                    val perimeter = Imgproc.arcLength(contour2f, true)
+                    if (perimeter <= 0.0) continue
+                    val circularity = 4.0 * Math.PI * area / (perimeter * perimeter)
+                    if (circularity < 0.48) continue
+                    val center = org.opencv.core.Point()
+                    val radius = FloatArray(1)
+                    Imgproc.minEnclosingCircle(contour2f, center, radius)
+                    if (radius[0] < minRadius || radius[0] > maxRadius) continue
+                    candidates.add(
+                        Ball(
+                            Vec((center.x / scale + x0).toFloat(), (center.y / scale + y0).toFloat()),
+                            (radius[0] / scale).toFloat(), false
+                        ) to 0f
+                    )
+                } finally {
+                    contour2f.release()
+                }
             }
 
             // Score whiteness over the whole visible ball, not one small patch.
@@ -697,6 +702,7 @@ class OverlayService : Service() {
             mask.release()
             circles.release()
             kernel.release()
+            hierarchy.release()
             contours.forEach { it.release() }
         }
     }
