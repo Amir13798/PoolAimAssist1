@@ -463,6 +463,34 @@ class OverlayService : Service() {
         return points.takeIf { it.size == 6 }
     }
 
+    private fun defaultTableBounds(width: Int, height: Int): RectF {
+        val tableWidth = width * 0.92f
+        val tableHeight = min(tableWidth * 0.50f, height * 0.84f)
+        val centerY = height * 0.52f
+        val left = (width - tableWidth) / 2f
+        val top = (centerY - tableHeight / 2f).coerceAtLeast(0f)
+        return RectF(left, top, left + tableWidth,
+            (top + tableHeight).coerceAtMost(height.toFloat()))
+    }
+
+    private fun calibratedTableBounds(points: List<Vec>, width: Int, height: Int): RectF {
+        val minX = points.minOf { it.x }
+        val maxX = points.maxOf { it.x }
+        val minY = points.minOf { it.y }
+        val maxY = points.maxOf { it.y }
+        val pocketWidth = (maxX - minX).coerceAtLeast(width * 0.35f)
+        val pocketHeight = (maxY - minY).coerceAtLeast(height * 0.18f)
+        // Pocket centers sit slightly inside the table perimeter. Expand the
+        // detection ROI just enough to include the cushions without UI chrome.
+        val marginX = pocketWidth * 0.025f
+        val marginY = pocketHeight * 0.055f
+        val left = (minX - marginX).coerceIn(0f, width - 1f)
+        val top = (minY - marginY).coerceIn(0f, height - 1f)
+        val right = (maxX + marginX).coerceIn(left + 1f, width.toFloat())
+        val bottom = (maxY + marginY).coerceIn(top + 1f, height.toFloat())
+        return RectF(left, top, right, bottom)
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun process() {
@@ -480,26 +508,22 @@ class OverlayService : Service() {
             padded.copyPixelsFromBuffer(buf)
             val frame = Bitmap.createBitmap(padded, 0, 0, img.width, img.height)
             padded.recycle()
-            // Restrict detection to the expected playing-table area. This avoids
-            // treating score labels, buttons and decorative UI as extra balls.
-            val tableWidth = img.width * 0.92f
-            // Keep the search region inside the visible landscape play area.
-            val tableHeight = min(tableWidth * 0.50f, img.height * 0.84f)
-            val centerY = img.height * 0.52f
-            val left = (img.width - tableWidth) / 2f
-            val top = (centerY - tableHeight / 2f).coerceAtLeast(0f)
-            val b = RectF(left, top, left + tableWidth,
-                (top + tableHeight).coerceAtMost(img.height.toFloat()))
+            // Reuse the six-pocket calibration as a table locator as well as
+            // pocket targets. This avoids searching the score bars and menus,
+            // and removes the old fixed-center assumption on different displays.
+            val calibratedPockets = loadPocketCalibration(img.width, img.height)
+            val b = calibratedPockets?.let { calibratedTableBounds(it, img.width, img.height) }
+                ?: defaultTableBounds(img.width, img.height)
             val detected = try { detect(frame, b) } finally { frame.recycle() }
             val found = stabilizeBalls(detected)
             val cue = found.firstOrNull { it.cue }
             if (cue != null) {
                 val inset = cue.r * 0.7f
-                val pockets = loadPocketCalibration(img.width, img.height) ?: listOf(
+                val pockets = calibratedPockets ?: listOf(
                     Vec(b.left + inset, b.top + inset),
                     Vec((b.left + b.right) / 2f, b.top + inset),
                     Vec(b.right - inset, b.top + inset),
-                    Vec(b.right - inset, b.bottom - inset),
+                    Vec(b.right - inset, (b.top + b.bottom) / 2f),
                     Vec((b.left + b.right) / 2f, b.bottom - inset),
                     Vec(b.left + inset, b.bottom - inset)
                 )
