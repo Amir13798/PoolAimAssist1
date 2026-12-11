@@ -47,9 +47,13 @@ class MainActivity:ComponentActivity(){
   status=TextView(this).apply{text="۱) اجازه نمایش روی برنامه‌های دیگر را فعال کن.\n۲) اجازه دسترسی به آمار استفاده را فعال کن تا راهنما فقط داخل 8 Ball Pool دیده شود.\n۳) شروع را بزن و اجازه ضبط صفحه را تأیید کن.\nنکته: پیش‌بینی مسیرها تقریبی است."}
   box.addView(status)
   box.addView(Button(this).apply{text="اجازه نمایش روی برنامه‌ها";setOnClickListener{if(!Settings.canDrawOverlays(this@MainActivity))startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))}})
+  box.addView(Button(this).apply{text="اجازه تشخیص برنامه فعال";setOnClickListener{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}})
   box.addView(Button(this).apply{text="شروع و ورود به بازی";setOnClickListener{
    if(!Settings.canDrawOverlays(this@MainActivity)){
     status.text="اول اجازه نمایش روی برنامه‌های دیگر را فعال کن."
+   } else if(!hasUsageAccess()){
+    status.text="برای نمایش فقط داخل بازی، اجازه دسترسی به آمار استفاده را فعال کن."
+    startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
    } else {
     val m=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
     capture.launch(m.createScreenCaptureIntent())
