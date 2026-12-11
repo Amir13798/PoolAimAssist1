@@ -48,7 +48,7 @@ class OverlayService : Service() {
             override fun onStop() { stopSelf() }
         }, handler)
 
-        workerThread = HandlerThread("PoolGuideVision", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
+        workerThread = HandlerThread("PoolGuideVision", android.os.Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
         workerHandler = Handler(workerThread!!.looper)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
