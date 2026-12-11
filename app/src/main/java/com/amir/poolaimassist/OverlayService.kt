@@ -23,7 +23,7 @@ class OverlayService : Service() {
     private var guide: OverlayView? = null
     private var wm: WindowManager? = null
     private var panel: LinearLayout? = null
-    private var panelBody: LinearLayout? = null
+    private var panelBody: LinearLayout? = null\n    private var guidanceText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onBind(i: Intent?) = null
@@ -123,7 +123,7 @@ class OverlayService : Service() {
         })
         tool("ایم اسیست / خط نشانه", true) { guide?.showAim = it }
         tool("مسیر توپ هدف", true) { guide?.showObjectPath = it }
-        tool("مسیر توپ سفید بعد از ضربه", true) { guide?.showCueAfter = it }
+        tool("مسیر توپ سفید بعد از ضربه", true) { guide?.showCueAfter = it }\n        tool("ادامه خط نشانه تا جلوتر", true) { guide?.showExtendedAim = it }
         tool("نمایش توپ‌ها و جیب‌ها", true) { guide?.showBalls = it }
         tool("راهنمای ضربه بانکی", true) { guide?.showBank = it }
         panelBody!!.addView(TextView(this).apply {
