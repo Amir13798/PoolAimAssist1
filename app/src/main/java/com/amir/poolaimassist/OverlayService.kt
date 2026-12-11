@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.*
+import java.util.concurrent.atomic.AtomicBoolean
 
 class OverlayService : Service() {
     private var projection: MediaProjection? = null
@@ -28,6 +29,9 @@ class OverlayService : Service() {
     private var panelBody: LinearLayout? = null
     private var guidanceText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var workerThread: HandlerThread? = null
+    private var workerHandler: Handler? = null
+    private val processing = AtomicBoolean(false)
     private var gameVisible = false
     private var lastForegroundPackage: String? = null
 
@@ -44,6 +48,8 @@ class OverlayService : Service() {
             override fun onStop() { stopSelf() }
         }, handler)
 
+        workerThread = HandlerThread("PoolGuideVision", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
+        workerHandler = Handler(workerThread!!.looper)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         guide = OverlayView(this)
@@ -73,7 +79,11 @@ class OverlayService : Service() {
                     guide?.visibility = if (visible) View.VISIBLE else View.GONE
                     panel?.visibility = if (visible) View.VISIBLE else View.GONE
                 }
-                if (visible) process()
+                if (visible && processing.compareAndSet(false, true)) {
+                    workerHandler?.post {
+                        try { process() } finally { processing.set(false) }
+                    }
+                }
                 handler.postDelayed(this, 350)
             }
         })
@@ -465,6 +475,10 @@ class OverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
+        workerHandler?.removeCallbacksAndMessages(null)
+        workerThread?.quitSafely()
+        workerThread = null
+        workerHandler = null
         runCatching { guide?.let { wm?.removeView(it) } }
         runCatching { panel?.let { wm?.removeView(it) } }
         runCatching { vd?.release() }
