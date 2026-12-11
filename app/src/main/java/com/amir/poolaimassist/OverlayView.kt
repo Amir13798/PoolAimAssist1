@@ -49,8 +49,14 @@ class OverlayView(c:Context):View(c) {
   }
   if(showObjectPath) {
    p.style=Paint.Style.STROKE;p.color=Color.GREEN;p.strokeWidth=lineThickness
+   val combo=best.comboPoint
+   val comboTarget=best.comboTarget
    val hit=if(showBank&&best.bank)best.bankPoint else null
-   if(hit!=null) {
+   if(combo!=null && comboTarget!=null) {
+    c.drawLine(best.objectStart.x,best.objectStart.y,combo.x,combo.y,p)
+    c.drawLine(comboTarget.x,comboTarget.y,best.pocket.x,best.pocket.y,p)
+    marker(c,combo,Color.CYAN,"برخورد ترکیبی",11f)
+   } else if(hit!=null) {
     c.drawLine(best.objectStart.x,best.objectStart.y,hit.x,hit.y,p)
     c.drawLine(hit.x,hit.y,best.pocket.x,best.pocket.y,p)
     marker(c,hit,Color.CYAN,"برخورد به باند",11f)
@@ -64,7 +70,7 @@ class OverlayView(c:Context):View(c) {
    marker(c,best.cueEnd,Color.MAGENTA,"پایان تقریبی سفید",14f)
   }
   p.style=Paint.Style.FILL;p.color=Color.WHITE;p.textSize=25f
-  val kind=if(best.bank)"بانکی" else "مستقیم"
+  val kind=when { best.comboPoint!=null -> "ترکیبی"; best.bank -> "بانکی"; else -> "مستقیم" }
   val state=if(best.blocked)" • مانع احتمالی" else " • مسیر باز"
   c.drawText("مسیر ${index+1}/${plans.size} • زاویه برش: ${best.cutAngle.roundToInt()}° • $kind$state",18f,(height-28f).coerceAtLeast(32f),p)
  }
