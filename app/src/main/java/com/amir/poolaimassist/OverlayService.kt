@@ -198,9 +198,9 @@ class OverlayService : Service() {
             isAllCaps = false
             setOnClickListener {
                 val g = guide ?: return@setOnClickListener
-                if (g.plans.isNotEmpty()) {
+                if (g.visiblePlans.isNotEmpty()) {
                     g.selectedPlanIndex = (g.selectedPlanIndex - 1).coerceAtLeast(0)
-                    guidanceText?.text = "مسیر انتخابی: ${g.selectedPlanIndex + 1} از ${g.plans.size}"
+                    guidanceText?.text = "مسیر انتخابی: ${g.selectedPlanIndex + 1} از ${g.visiblePlans.size}"
                     g.invalidate()
                 }
             }
@@ -210,9 +210,9 @@ class OverlayService : Service() {
             isAllCaps = false
             setOnClickListener {
                 val g = guide ?: return@setOnClickListener
-                if (g.plans.isNotEmpty()) {
-                    g.selectedPlanIndex = (g.selectedPlanIndex + 1).coerceAtMost(g.plans.lastIndex)
-                    guidanceText?.text = "مسیر انتخابی: ${g.selectedPlanIndex + 1} از ${g.plans.size}"
+                if (g.visiblePlans.isNotEmpty()) {
+                    g.selectedPlanIndex = (g.selectedPlanIndex + 1).coerceAtMost(g.visiblePlans.lastIndex)
+                    guidanceText?.text = "مسیر انتخابی: ${g.selectedPlanIndex + 1} از ${g.visiblePlans.size}"
                     g.invalidate()
                 }
             }
@@ -324,7 +324,7 @@ class OverlayService : Service() {
                     guide?.balls = found
                     guide?.pockets = pockets
                     guide?.plans = plans
-                    guide?.selectedPlanIndex = guide?.selectedPlanIndex?.coerceIn(0, (plans.size - 1).coerceAtLeast(0)) ?: 0
+                    guide?.selectedPlanIndex = guide?.selectedPlanIndex?.coerceIn(0, ((guide?.visiblePlans?.size ?: 0) - 1).coerceAtLeast(0)) ?: 0
                     guide?.invalidate()
                 }
             } else {
