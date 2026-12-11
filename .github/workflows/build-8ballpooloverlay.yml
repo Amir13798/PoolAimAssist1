@@ -1,0 +1,78 @@
+name: Build 8BallPoolOverlay APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/build-8ballpooloverlay.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 14 SDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Download upstream open-source project
+        run: git clone --depth 1 https://github.com/RafhaanShah/8BallPoolOverlay.git upstream
+
+      - name: Scale overlay layout for Galaxy A21s landscape
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/src/main/res/values/dimens.xml")
+          s = p.read_text()
+          values = {
+              "boardWidth": "1296px",
+              "boardHeight": "718px",
+              "boardMarginBottom": "0px",
+              "canvasWidth": "1166px",
+              "canvasHeight": "585px",
+              "canvasMarginTop": "66px",
+              "buttonWidth": "208px",
+              "buttonHeight": "60px",
+              "buttonMargin": "136px",
+          }
+          for name, value in values.items():
+              s, count = re.subn(
+                  rf'(<dimen name="{name}"[^>]*>)[^<]*(</dimen>)',
+                  rf'\g<1>{value}\g<2>', s, count=1
+              )
+              if count != 1:
+                  raise SystemExit(f"Could not update dimension: {name}")
+          p.write_text(s)
+          PY
+
+      - name: Build debug APK
+        working-directory: upstream
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 8ballpooloverlay-galaxy-a21s-apk
+          path: upstream/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
