@@ -16,6 +16,7 @@ class OverlayView(c:Context):View(c) {
  @Volatile var showObjectPath=true
  @Volatile var showCueAfter=true
  @Volatile var showBank=true
+ @Volatile var showCombo=true
  @Volatile var showBalls=true
  @Volatile var showExtendedAim=true
  private val p=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -52,7 +53,7 @@ class OverlayView(c:Context):View(c) {
    val combo=best.comboPoint
    val comboTarget=best.comboTarget
    val hit=if(showBank&&best.bank)best.bankPoint else null
-   if(combo!=null && comboTarget!=null) {
+   if(showCombo && combo!=null && comboTarget!=null) {
     c.drawLine(best.objectStart.x,best.objectStart.y,combo.x,combo.y,p)
     c.drawLine(comboTarget.x,comboTarget.y,best.pocket.x,best.pocket.y,p)
     marker(c,combo,Color.CYAN,"برخورد ترکیبی",11f)
