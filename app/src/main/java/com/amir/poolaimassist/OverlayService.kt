@@ -570,68 +570,119 @@ class OverlayService : Service() {
         val y1 = region.bottom.toInt().coerceIn(y0 + 1, bitmap.height)
         val crop = Bitmap.createBitmap(bitmap, x0, y0, x1 - x0, y1 - y0)
         val rgba = Mat()
+        val small = Mat()
+        val hsv = Mat()
         val gray = Mat()
+        val mask = Mat()
         val circles = Mat()
+        val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, org.opencv.core.Size(5.0, 5.0))
+        val contours = ArrayList<org.opencv.core.MatOfPoint>()
         try {
             Utils.bitmapToMat(crop, rgba)
-            Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
+            // Bound CPU cost on mid-range phones: vision runs on a normalized,
+            // at-most-1200px-wide copy; final coordinates are mapped back to screen pixels.
+            val scale = min(1.0, 1200.0 / max(rgba.cols(), rgba.rows()).toDouble())
+            if (scale < 0.999) {
+                Imgproc.resize(rgba, small, org.opencv.core.Size(), scale, scale, Imgproc.INTER_AREA)
+            } else {
+                rgba.copyTo(small)
+            }
+            Imgproc.cvtColor(small, hsv, Imgproc.COLOR_RGBA2HSV)
+            Imgproc.cvtColor(small, gray, Imgproc.COLOR_RGBA2GRAY)
             Imgproc.medianBlur(gray, gray, 5)
 
-            // Hough circle detection looks for the ball boundary, not connected
-            // colour patches. This is important for striped and multi-colour balls.
-            val expectedRadius = region.width() / 64.0
+            val expectedRadius = region.width().toDouble() / 64.0 * scale
+            val minRadius = max(5, (expectedRadius * 0.55).toInt())
+            val maxRadius = max(minRadius + 2, (expectedRadius * 1.55).toInt())
+            val candidates = ArrayList<Pair<Ball, Float>>(24)
+
+            // Hough catches the white cue ball and dark/low-saturation balls.
             Imgproc.HoughCircles(
                 gray, circles, Imgproc.HOUGH_GRADIENT,
-                1.2, expectedRadius * 1.55,
-                105.0, 25.0,
-                max(8, (expectedRadius * 0.52).toInt()),
-                max(12, (expectedRadius * 1.48).toInt())
+                1.15, expectedRadius * 1.55,
+                90.0, 24.0, minRadius, maxRadius
             )
-            val candidates = ArrayList<Pair<Ball, Float>>(16)
             for (i in 0 until circles.cols()) {
                 val v = circles.get(0, i) ?: continue
-                if (v.size < 3) continue
-                val cx = v[0].toFloat() + x0
-                val cy = v[1].toFloat() + y0
-                val radius = v[2].toFloat()
-                if (radius <= 0f) continue
-
-                // Estimate how much of the ball is truly white. A striped ball
-                // has a white band, but the cue ball is white around most of its rim.
-                var whiteSamples = 0
-                var samples = 0
-                for (sample in 0 until 16) {
-                    val angle = (2.0 * Math.PI * sample / 16.0)
-                    val sx = (cx + cos(angle).toFloat() * radius * 0.56f).roundToInt()
-                    val sy = (cy + sin(angle).toFloat() * radius * 0.56f).roundToInt()
-                    if (sx !in 0 until bitmap.width || sy !in 0 until bitmap.height) continue
-                    val color = bitmap.getPixel(sx, sy)
-                    val red = Color.red(color)
-                    val green = Color.green(color)
-                    val blue = Color.blue(color)
-                    val hi = max(red, max(green, blue))
-                    val lo = min(red, min(green, blue))
-                    if (lo >= 168 && hi - lo <= 72) whiteSamples++
-                    samples++
+                if (v.size >= 3) {
+                    val cx = v[0] / scale + x0
+                    val cy = v[1] / scale + y0
+                    val radius = v[2] / scale
+                    if (radius > 0.0) candidates.add(
+                        Ball(Vec(cx.toFloat(), cy.toFloat()), radius.toFloat(), false) to 0f
+                    )
                 }
-                val whiteRatio = if (samples == 0) 0f else whiteSamples.toFloat() / samples
+            }
+
+            // HSV segmentation complements Hough: colored solids and stripe bands
+            // remain detectable even when their outer edge has weak grayscale contrast.
+            Core.inRange(
+                hsv,
+                org.opencv.core.Scalar(0.0, 62.0, 48.0),
+                org.opencv.core.Scalar(180.0, 255.0, 255.0),
+                mask
+            )
+            Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_CLOSE, kernel)
+            Imgproc.findContours(
+                mask, contours, org.opencv.core.Mat(),
+                Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE
+            )
+            for (contour in contours) {
+                val area = Imgproc.contourArea(contour)
+                if (area < expectedRadius * expectedRadius * 1.4 ||
+                    area > expectedRadius * expectedRadius * 18.0) continue
+                val perimeter = Imgproc.arcLength(org.opencv.core.MatOfPoint2f(*contour.toArray()), true)
+                if (perimeter <= 0.0) continue
+                val circularity = 4.0 * Math.PI * area / (perimeter * perimeter)
+                if (circularity < 0.48) continue
+                val center = org.opencv.core.Point()
+                val radius = FloatArray(1)
+                Imgproc.minEnclosingCircle(org.opencv.core.MatOfPoint2f(*contour.toArray()), center, radius)
+                if (radius[0] < minRadius || radius[0] > maxRadius) continue
                 candidates.add(
-                    Ball(Vec(cx, cy), radius, false) to whiteRatio
+                    Ball(
+                        Vec((center.x / scale + x0).toFloat(), (center.y / scale + y0).toFloat()),
+                        (radius[0] / scale).toFloat(), false
+                    ) to 0f
                 )
             }
 
-            // Remove duplicate detections of the same physical ball.
-            val unique = ArrayList<Pair<Ball, Float>>(16)
-            for (candidate in candidates.sortedByDescending { it.first.r }) {
-                val duplicate = unique.any {
-                    (it.first.p - candidate.first.p).len() <
-                        min(it.first.r, candidate.first.r) * 1.15f
+            // Score whiteness over the whole visible ball, not one small patch.
+            // Striped balls have a mixed white/colored ring; the cue ball is
+            // consistently bright with low saturation around its circumference.
+            val scored = candidates.map { (ball, _) ->
+                var white = 0
+                var sampled = 0
+                for (i in 0 until 24) {
+                    val a = 2.0 * Math.PI * i / 24.0
+                    val sx = (ball.p.x + cos(a).toFloat() * ball.r * 0.56f).roundToInt()
+                    val sy = (ball.p.y + sin(a).toFloat() * ball.r * 0.56f).roundToInt()
+                    if (sx !in 0 until bitmap.width || sy !in 0 until bitmap.height) continue
+                    val hsvPixel = FloatArray(3)
+                    val color = bitmap.getPixel(sx, sy)
+                    Color.RGBToHSV(Color.red(color), Color.green(color), Color.blue(color), hsvPixel)
+                    if (hsvPixel[1] < 0.30f && hsvPixel[2] > 0.67f) white++
+                    sampled++
                 }
-                if (!duplicate) unique.add(candidate)
+                val ratio = if (sampled == 0) 0f else white.toFloat() / sampled
+                ball to ratio
             }
-            val limited = unique.take(16)
+
+            // Merge duplicate Hough/contour candidates by center distance.
+            val unique = ArrayList<Pair<Ball, Float>>(16)
+            for (candidate in scored.sortedByDescending { it.first.r }) {
+                val duplicateIndex = unique.indexOfFirst {
+                    (it.first.p - candidate.first.p).len() <
+                        min(it.first.r, candidate.first.r) * 1.05f
+                }
+                if (duplicateIndex < 0) unique.add(candidate)
+                else if (candidate.second > unique[duplicateIndex].second) {
+                    unique[duplicateIndex] = candidate
+                }
+            }
+            val limited = unique.sortedByDescending { it.second }.take(16)
             val cueIndex = limited.indices
-                .filter { limited[it].second >= 0.58f }
+                .filter { limited[it].second >= 0.70f }
                 .maxByOrNull { limited[it].second }
             return limited.mapIndexed { index, candidate ->
                 if (index == cueIndex) candidate.first.copy(cue = true) else candidate.first
@@ -639,8 +690,13 @@ class OverlayService : Service() {
         } finally {
             crop.recycle()
             rgba.release()
+            small.release()
+            hsv.release()
             gray.release()
+            mask.release()
             circles.release()
+            kernel.release()
+            contours.forEach { it.release() }
         }
     }
 
