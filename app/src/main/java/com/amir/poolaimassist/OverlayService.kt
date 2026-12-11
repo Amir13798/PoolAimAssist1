@@ -523,11 +523,11 @@ class OverlayService : Service() {
             }
         }
         val ordered = candidates.sortedByDescending { it.first.r }.take(20)
-        val cueCandidate = ordered
-            .filter { it.second.isFinite() && it.second >= 150f }
-            .maxByOrNull { it.second }?.first
-        return ordered.map { (ball, _) ->
-            if (cueCandidate != null && ball == cueCandidate) ball.copy(cue = true) else ball
+        val cueIndex = ordered.indices
+            .filter { ordered[it].second.isFinite() && ordered[it].second >= 150f }
+            .maxByOrNull { ordered[it].second }
+        return ordered.mapIndexed { index, candidate ->
+            if (index == cueIndex) candidate.first.copy(cue = true) else candidate.first
         }
     }
 
